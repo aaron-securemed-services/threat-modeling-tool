@@ -1,5 +1,14 @@
 # STRIDE Threat Modeling Tool
 
+> **For learning purposes only. This tool has not been validated for industry or regulatory
+> use.** It has not been through software validation of any kind (for example under
+> 21 CFR Part 820 / ISO 13485 as a quality-system tool), its output has not been verified
+> against any regulatory requirement, and its threat suggestions, risk and CVSS ratings and
+> FDA-guidance mappings can be incomplete or wrong. Do not use it to prepare a regulatory
+> submission, to make patient-safety or product-security decisions, or as evidence of
+> compliance. The example devices, manufacturers and risk assessments in this repository are
+> fictional.
+
 A browser-based tool for **teaching medical device cybersecurity**. Students draw a data
 flow diagram using the standard legend, annotate each element with security categories
 **and what it can do to the patient**, export the diagram as an image, and generate a
