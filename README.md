@@ -1,5 +1,8 @@
 # STRIDE Threat Modeling Tool
 
+> [!WARNING]
+> **For learning purposes only. This tool has not been validated for industry or regulatory use.**
+
 A browser-based tool for **teaching medical device cybersecurity**. Students draw a data
 flow diagram using the standard legend, annotate each element with security categories
 **and what it can do to the patient**, export the diagram as an image, and generate a
