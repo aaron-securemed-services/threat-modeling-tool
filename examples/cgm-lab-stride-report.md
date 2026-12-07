@@ -1,6 +1,6 @@
 # CGM lab — GlucoSense CGM-3000 (worked example)
 
-STRIDE threat model report — generated 2026-12-07 20:36
+STRIDE threat model report — generated 2026-12-07 20:45
 
 - **System:** Continuous glucose monitoring appliance: a wearable BLE sensor, an MQTT telemetry backbone, an HL7 clinical interface, and a web + bedside-kiosk console, all on one Raspberry Pi with its USB ports, Bluetooth radio and touchscreen live at the bedside.
 - **Author:** SecureMED teaching example (CGM-LAB-INT)

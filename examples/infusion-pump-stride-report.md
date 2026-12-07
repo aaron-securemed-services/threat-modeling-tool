@@ -1,6 +1,6 @@
 # Connected infusion pump (worked example)
 
-STRIDE threat model report — generated 2026-12-07 20:36
+STRIDE threat model report — generated 2026-12-07 20:45
 
 - **System:** Large-volume infusion pump with hospital connectivity and a vendor cloud service
 - **Author:** Teaching example
