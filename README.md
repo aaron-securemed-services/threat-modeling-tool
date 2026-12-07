@@ -24,6 +24,8 @@ control categories. See [Aligning with FDA premarket guidance](#aligning-with-fd
 It works just as well for ordinary IT threat modeling — the patient safety layer only
 appears once you mark something as safety-relevant.
 
+![The tool with the connected infusion pump example open: palette, DFD3 diagram with trust zones and attack entry points, and the threat model details panel](docs/screenshot.png)
+
 No build step, no server, no dependencies — open `index.html` in a browser.
 
 ```
@@ -174,6 +176,8 @@ its inputs.
 
 ### 2a. Patient safety — what a compromise does to the patient
 
+![The dose limit interlock selected, with its properties panel showing the patient safety categories](docs/screenshot-safety-properties.png)
+
 This is what separates a medical device threat model from an IT one. A security threat
 matters here because of where it ends: **in the patient**. For each element, tick the
 safety-relevant functions it performs:
@@ -212,6 +216,8 @@ Every safety finding states the **hazardous situation**, the **harm** in clinica
 severity of harm, and a hazard reference (`SEC-HAZ-nnn`), alongside candidate risk controls.
 
 ### 2b. Tracing to the safety risk management file
+
+![Report section 5: the security-to-safety traceability matrix](docs/screenshot-safety-trace.png)
 
 Section 5 of the report is a **security-to-safety traceability matrix**: one row per threat
 with a credible path to patient harm.
@@ -309,6 +315,8 @@ submission, not a determination that a device meets FDA's expectations.
 
 ### 3. Generate the report
 
+![The top of the generated report: threat model details and the embedded diagram](docs/screenshot-report.png)
+
 Press **STRIDE report**. The report contains:
 
 1. **Summary** — counts by severity and STRIDE category, and how many threats affect
@@ -335,6 +343,8 @@ Download it as **Markdown**, **HTML**, or **CSV** (one row per threat, drops str
 a risk register), or print to PDF.
 
 ### 4. Score the threats
+
+![The severity scoring dialog: the active profile, its levels and the editable profile JSON](docs/screenshot-scoring.png)
 
 Two scoring routes, and they can be mixed.
 
