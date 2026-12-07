@@ -1632,6 +1632,8 @@ window.TM = window.TM || {};
     return rows.map(function (r) {
       return r.map(function (cell) {
         var v = String(cell === undefined || cell === null ? '' : cell);
+        // A cell a spreadsheet would run as a formula is prefixed with an apostrophe.
+        if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
         return '"' + v.replace(/"/g, '""') + '"';
       }).join(',');
     }).join('\r\n');

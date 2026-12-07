@@ -52,6 +52,23 @@ Loading an example replaces what is on the canvas, so save first if you want to 
 
 ---
 
+## Make it your own
+
+This is a free, public tool from [SecureMed Services](https://www.securemed.services),
+released under the [MIT License](LICENSE). You are welcome to fork it and build your own
+version, more specific to what you want to achieve: your own device examples, rules or
+scoring, a report layout that fits your course or team, or your own branding.
+
+1. Click **Fork** at the top of this page to copy the repository into your own GitHub
+   account, or download it as a zip.
+2. Make your changes in your copy. [Project layout](#project-layout) shows where everything lives, and
+   [Adding or changing rules](#adding-or-changing-rules) and
+   [Adding a worked example](#adding-a-worked-example) walk through the most common changes.
+3. Keep the `LICENSE` file and its copyright notice in your version.
+
+A version you change is your own: the learning-purposes-only warning above applies to it
+as well, and SecureMed Services has not reviewed it.
+
 ## The legend
 
 The notation is [DFD3](https://github.com/adamshostack/DFD3): five symbols, every line solid
@@ -595,3 +612,7 @@ saved and diffed as a file. Change one and change the other.
 
 Any current Chrome, Edge, Firefox or Safari. Uses pointer events, SVG and the File API;
 no network access at any point, so nothing about the modelled system leaves the machine.
+
+## License
+
+[MIT](LICENSE). Copyright (c) 2026 SecureMed Services Corp.
