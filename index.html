@@ -27,6 +27,7 @@
     <span class="sep"></span>
     <button id="btnExportPng" class="btn">Export PNG</button>
     <button id="btnExportSvg" class="btn">Export SVG</button>
+    <button id="btnExportPdf" class="btn" title="Print the diagram on its own, fitted to one landscape page. Choose 'Save as PDF' in the print dialog.">Diagram PDF</button>
     <span class="sep"></span>
     <button id="btnScoring" class="btn" title="Severity scoring profile and CVSS settings">Scoring…</button>
     <button id="btnReport" class="btn btn-primary">STRIDE report</button>
@@ -58,14 +59,14 @@
 
     <button class="tool" data-tool="process" title="Process (P)">
       <span class="tool-icon">
-        <svg viewBox="0 0 60 34" width="46" height="26"><ellipse cx="30" cy="17" rx="26" ry="12" fill="#fff" stroke="#1f2430" stroke-width="2"/></svg>
+        <svg viewBox="0 0 60 34" width="46" height="26"><rect x="4" y="5" width="52" height="24" rx="9" fill="#fff" stroke="#1f2430" stroke-width="2"/></svg>
       </span>
       <span class="tool-label">Process<em>P</em></span>
     </button>
 
     <button class="tool" data-tool="datastore" title="Data store (D)">
       <span class="tool-icon">
-        <svg viewBox="0 0 60 34" width="46" height="26"><path d="M4 6h52M4 28h52" stroke="#1f2430" stroke-width="2.5" fill="none"/><rect x="4" y="6" width="52" height="22" fill="#fff" opacity=".01"/></svg>
+        <svg viewBox="0 0 60 34" width="46" height="26"><path d="M8 9v16a22 5 0 0 0 44 0V9" fill="#fff" stroke="#1f2430" stroke-width="2"/><ellipse cx="30" cy="9" rx="22" ry="5" fill="#fff" stroke="#1f2430" stroke-width="2"/></svg>
       </span>
       <span class="tool-label">Data store<em>D</em></span>
     </button>
@@ -91,6 +92,13 @@
       <span class="tool-label">Asset<em>A</em></span>
     </button>
 
+    <button class="tool" data-tool="actor" title="Threat actor (T) — where an attack starts">
+      <span class="tool-icon">
+        <svg viewBox="0 0 60 34" width="46" height="26"><rect x="4" y="5" width="52" height="24" fill="#fff5f5" stroke="#b91c1c" stroke-width="2.6"/><path d="M30 10v9" stroke="#b91c1c" stroke-width="3" stroke-linecap="round"/><circle cx="30" cy="24" r="1.8" fill="#b91c1c"/></svg>
+      </span>
+      <span class="tool-label">Threat actor<em>T</em></span>
+    </button>
+
     <div class="palette-foot">
       <h3>Canvas</h3>
       <div class="zoom-row">
@@ -102,6 +110,7 @@
       <label class="check"><input type="checkbox" id="chkGrid" checked> Show grid</label>
       <label class="check"><input type="checkbox" id="chkSnap" checked> Snap to grid</label>
       <label class="check"><input type="checkbox" id="chkLegend" checked> Legend on diagram</label>
+      <label class="check" title="Label each attack entry point with its two worst threats"><input type="checkbox" id="chkThreats" checked> Threat IDs on entry points</label>
       <div class="zoom-row">
         <button class="btn btn-sm" id="btnUndo" title="Ctrl+Z">Undo</button>
         <button class="btn btn-sm" id="btnRedo" title="Ctrl+Y">Redo</button>
@@ -166,6 +175,9 @@
 </div>
 
 <ul class="context-menu" id="contextMenu" hidden></ul>
+
+<!-- Filled only while the diagram is being printed on its own. -->
+<div id="printDiagram" hidden></div>
 
 <div class="modal" id="helpModal" hidden>
   <div class="modal-box">

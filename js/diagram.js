@@ -2,6 +2,12 @@
  * diagram.js - SVG canvas: drawing the legend shapes, direct manipulation
  * (place, move, resize, connect), and export to SVG/PNG.
  *
+ * The notation is DFD3 (github.com/adamshostack/DFD3): a sharp rectangle for
+ * an external entity, a rounded rectangle for a process, a drum for a data
+ * store, solid arrows for data flows, and a closed dashed box for a trust
+ * boundary. Every element is labelled. Colour only ever repeats something
+ * the diagram also says in text, so it survives a black-and-white printer.
+ *
  * All diagram styling is applied as presentation attributes rather than CSS
  * classes so that an exported .svg or .png is self-contained and looks exactly
  * like what is on screen.
@@ -19,6 +25,21 @@ window.TM = window.TM || {};
   var ASSET_FILL = '#2b6b86';
   var SAFETY_RED = '#c62828';
   var SELECT_BLUE = '#2d6cdf';
+  /* Attack surface: where an attacker gets in from outside, and where they move on inside. */
+  var EXTERNAL = '#c2410c';
+  var INTERNAL = '#6d28d9';
+  var ACTOR_RED = '#b91c1c';
+  var SURFACE = {
+    external: { color: EXTERNAL, tag: 'EXT', marker: 'tm-arrow-ext' },
+    internal: { color: INTERNAL, tag: 'INT', marker: 'tm-arrow-int' }
+  };
+  var ZONE_TINT = { 0: 'rgba(226,59,59,.04)', 1: 'rgba(217,119,6,.05)', 2: 'rgba(22,163,74,.05)' };
+  /* Why an element is a security-relevant asset. */
+  var FOCUS = {
+    updateability: { label: 'UPDATE', color: '#0f766e' },
+    integrity: { label: 'INTEGRITY', color: '#3730a3' },
+    safetyComms: { label: 'SAFETY COMMS', color: '#92400e' }
+  };
   var GRID = 20;
   var MIN_W = 70, MIN_H = 48;
 
@@ -75,6 +96,7 @@ window.TM = window.TM || {};
     this.showGrid = true;
     this.snap = true;
     this.showLegend = true;
+    this.showThreats = true;   /* the worst threats, by ID, on each entry point */
     this.pending = null;   /* interaction state */
     this.flowStart = null;
     this.pointer = { x: 0, y: 0 };
@@ -93,7 +115,7 @@ window.TM = window.TM || {};
   P.setTool = function (tool) {
     this.tool = tool;
     this.flowStart = null;
-    this.svg.classList.toggle('mode-place', TM.NODE_TYPES.indexOf(tool) !== -1);
+    this.svg.classList.toggle('mode-place', TM.NODE_TYPES.indexOf(tool) !== -1 || tool === 'actor');
     this.svg.classList.toggle('mode-flow', tool === 'flow');
     this.render();
     if (this.handlers.onToolChange) this.handlers.onToolChange(tool);
@@ -132,11 +154,27 @@ window.TM = window.TM || {};
     var rect = this.svg.getBoundingClientRect();
     if (!b) { this.view = { x: 0, y: 0, k: 1 }; this.render(); return; }
     var pad = 40;
-    var k = Math.min((rect.width - pad * 2) / b.w, (rect.height - pad * 2) / b.h, 2);
-    k = Math.max(0.25, Math.min(2, k || 1));
+    var full = Math.min((rect.width - pad * 2) / b.w, (rect.height - pad * 2) / b.h, 2);
+    var k = Math.max(0.25, Math.min(2, full || 1));
+    var x = (rect.width - b.w * k) / 2 - b.x * k;
+    var y = (rect.height - b.h * k) / 2 - b.y * k;
+    /* Keep the diagram clear of the legend in the bottom-left corner where
+       that costs little: beside it if the diagram stays nearly as large,
+       otherwise above it if it fits there. */
+    if (this.showLegend) {
+      var legendW = 290, legendH = 400;
+      var beside = Math.max(0.25, Math.min(2, Math.min((rect.width - legendW - pad * 2) / b.w, (rect.height - pad * 2) / b.h)));
+      if (rect.width > 900 && beside >= k * 0.85) {
+        k = beside;
+        x = legendW + (rect.width - legendW - b.w * k) / 2 - b.x * k;
+        y = (rect.height - b.h * k) / 2 - b.y * k;
+      } else if (b.h * k + pad <= rect.height - legendH) {
+        y = pad - b.y * k;
+      }
+    }
     this.view.k = k;
-    this.view.x = (rect.width - b.w * k) / 2 - b.x * k;
-    this.view.y = (rect.height - b.h * k) / 2 - b.y * k;
+    this.view.x = x;
+    this.view.y = y;
     this.render();
     if (this.handlers.onZoom) this.handlers.onZoom(this.view.k);
   };
@@ -191,6 +229,9 @@ window.TM = window.TM || {};
     this.content = content;
 
     this.anchors = computeAnchors(this.model);
+    this.surface = TM.attackSurface(this.model);
+    this.labelAt = labelPositions(this.model, this.anchors);
+    this.threats = this._threatMap();
 
     var boundaryLayer = el('g', { id: 'tm-boundaries' });
     var flowLayer = el('g', { id: 'tm-flows' });
@@ -198,14 +239,18 @@ window.TM = window.TM || {};
     content.appendChild(boundaryLayer);
     content.appendChild(flowLayer);
     content.appendChild(nodeLayer);
+    /* Flow labels sit above the shapes: a line may pass behind an element,
+       but what it is called and what threatens it should stay readable. */
+    var labelLayer = el('g', { id: 'tm-flow-labels' });
+    content.appendChild(labelLayer);
 
     var self = this;
     this.model.nodes.forEach(function (n) {
       if (n.type === 'boundary') boundaryLayer.appendChild(self._renderNode(n));
     });
     this.model.flows.forEach(function (f) {
-      var g = self._renderFlow(f);
-      if (g) flowLayer.appendChild(g);
+      var parts = self._renderFlow(f);
+      if (parts) { flowLayer.appendChild(parts.line); labelLayer.appendChild(parts.label); }
     });
     this.model.nodes.forEach(function (n) {
       if (n.type !== 'boundary') nodeLayer.appendChild(self._renderNode(n));
@@ -220,7 +265,8 @@ window.TM = window.TM || {};
     if (this.showLegend) {
       var legend = TM.buildLegend({ safety: this.hasSafety() });
       var rect = svg.getBoundingClientRect();
-      legend.setAttribute('transform', 'translate(12,' + Math.max(12, rect.height - 246) + ')');
+      legend.setAttribute('transform', 'translate(12,' +
+        Math.max(12, rect.height - Number(legend.getAttribute('data-h')) - 34) + ')');
       legend.setAttribute('opacity', '0.97');
       svg.appendChild(legend);
     }
@@ -232,6 +278,8 @@ window.TM = window.TM || {};
         el('path', { d: 'M ' + GRID + ' 0 L 0 0 0 ' + GRID, fill: 'none', stroke: '#e4e9f2', 'stroke-width': 1 })
       ]),
       arrowMarker('tm-arrow', INK),
+      arrowMarker('tm-arrow-ext', EXTERNAL),
+      arrowMarker('tm-arrow-int', INTERNAL),
       arrowMarker('tm-arrow-sel', SELECT_BLUE)
     ]);
   };
@@ -251,35 +299,62 @@ window.TM = window.TM || {};
     var g = el('g', { 'data-id': n.id, 'data-kind': 'node', class: 'tm-node', style: 'cursor:move' });
     var stroke = selected ? SELECT_BLUE : INK;
 
+    var focus = n.type === 'boundary' ? [] : TM.assetFocusOf(n);
+    var weight = focus.length ? 3 : 2;
+
     if (n.type === 'entity') {
-      g.appendChild(el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, fill: '#ffffff', stroke: stroke, 'stroke-width': 2 }));
-      this._labels(g, n, n.x + n.w / 2, n.y, n.w, n.h, 'middle');
+      var actor = TM.isThreatActor(n);
+      g.appendChild(el('rect', {
+        x: n.x, y: n.y, width: n.w, height: n.h,
+        fill: actor ? '#fff5f5' : '#ffffff',
+        stroke: selected ? SELECT_BLUE : (actor ? ACTOR_RED : INK), 'stroke-width': actor ? 2.6 : weight
+      }));
+      if (actor) {
+        /* Said in words as well as in red: this is where an attack starts. */
+        g.appendChild(text('THREAT ACTOR', {
+          x: n.x + n.w / 2, y: n.y + 11.5, 'text-anchor': 'middle', 'font-family': FONT, 'font-size': 8.5,
+          'font-weight': 700, fill: ACTOR_RED, 'letter-spacing': '0.8px'
+        }));
+        this._labels(g, n, n.x + n.w / 2, n.y + 15, n.w, n.h - 16, 'middle');
+      } else {
+        this._labels(g, n, n.x + n.w / 2, n.y, n.w, n.h, 'middle');
+      }
     } else if (n.type === 'process') {
-      g.appendChild(el('ellipse', {
-        cx: n.x + n.w / 2, cy: n.y + n.h / 2, rx: n.w / 2, ry: n.h / 2,
-        fill: '#ffffff', stroke: stroke, 'stroke-width': 2
+      g.appendChild(el('rect', {
+        x: n.x, y: n.y, width: n.w, height: n.h, rx: 16, ry: 16,
+        fill: '#ffffff', stroke: stroke, 'stroke-width': weight
       }));
-      this._labels(g, n, n.x + n.w / 2, n.y, n.w * 0.78, n.h, 'middle');
+      this._labels(g, n, n.x + n.w / 2, n.y, n.w * 0.92, n.h, 'middle');
     } else if (n.type === 'datastore') {
-      g.appendChild(el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, fill: '#ffffff', 'fill-opacity': 0.9, stroke: 'none' }));
+      /* a drum: a body with a curved base, and the lid drawn over it */
+      var ry = Math.min(11, n.h * 0.17), rx = n.w / 2;
       g.appendChild(el('path', {
-        d: 'M ' + n.x + ' ' + n.y + ' H ' + (n.x + n.w) + ' M ' + n.x + ' ' + (n.y + n.h) + ' H ' + (n.x + n.w),
-        stroke: stroke, 'stroke-width': 2.5, fill: 'none'
+        d: 'M ' + n.x + ' ' + (n.y + ry) + ' V ' + (n.y + n.h - ry) +
+          ' A ' + rx + ' ' + ry + ' 0 0 0 ' + (n.x + n.w) + ' ' + (n.y + n.h - ry) + ' V ' + (n.y + ry),
+        fill: '#ffffff', stroke: stroke, 'stroke-width': weight
       }));
-      this._labels(g, n, n.x + n.w / 2, n.y, n.w, n.h, 'middle');
+      g.appendChild(el('ellipse', {
+        cx: n.x + rx, cy: n.y + ry, rx: rx, ry: ry, fill: '#ffffff', stroke: stroke, 'stroke-width': weight
+      }));
+      this._labels(g, n, n.x + rx, n.y + ry * 2, n.w * 0.94, n.h - ry * 2.6, 'middle');
     } else if (n.type === 'boundary') {
+      var zone = TM.zone(n.props && n.props.trustZone);
       g.appendChild(el('rect', {
         x: n.x, y: n.y, width: n.w, height: n.h, rx: 4,
-        fill: selected ? 'rgba(226,59,59,.05)' : 'none',
+        fill: selected ? 'rgba(45,108,223,.05)' : (zone ? ZONE_TINT[zone.rank] : 'none'),
         stroke: selected ? SELECT_BLUE : BOUNDARY_RED,
-        'stroke-width': 2, 'stroke-dasharray': '9 6'
+        'stroke-width': 2, 'stroke-dasharray': '9 6', 'pointer-events': 'none'
       }));
       /* invisible band so the boundary is grabbable without blocking its contents */
       g.appendChild(el('rect', {
         x: n.x - 6, y: n.y - 6, width: n.w + 12, height: n.h + 12, rx: 8,
         fill: 'none', stroke: 'transparent', 'stroke-width': 14, 'pointer-events': 'stroke'
       }));
-      var lbl = text(TM.label(n), {
+      /* "TB-1 · Hospital network · UNTRUSTED ZONE" - the ID a threat is traced
+         through, the name, and how far what is inside is trusted. */
+      var tbId = (this.surface && this.surface.boundaryId[n.id]) || '';
+      var lbl = text((tbId ? tbId + ' · ' : '') + TM.label(n) +
+        (zone ? ' · ' + zone.short.toUpperCase() + ' ZONE' : ''), {
         x: n.x + 8, y: n.y - 6, 'font-family': FONT, 'font-size': 12,
         'font-weight': 700, fill: selected ? SELECT_BLUE : BOUNDARY_RED
       });
@@ -318,7 +393,47 @@ window.TM = window.TM || {};
     if (TM.hasSafetyRole(n) && n.type !== 'boundary') {
       safetyBadge(g, n.x + 2, n.y - 11, TM.safetyFunctionsOf(n));
     }
+    /* why this is a security-relevant asset, spelled out under the shape */
+    if (focus.length) {
+      focusChips(g, n.x + 2, n.y + n.h + (n.type === 'asset' ? 12 : 5), focus);
+    }
     return g;
+  };
+
+  /** One chip per reason an element is a security-relevant asset. Returns the width drawn. */
+  function focusChips(g, x, y, keys) {
+    var cx = x;
+    keys.forEach(function (k) {
+      var def = FOCUS[k];
+      if (!def) return;
+      var w = def.label.length * 5.5 + 12;
+      g.appendChild(el('rect', { x: cx, y: y, width: w, height: 14, rx: 7, fill: '#ffffff', stroke: def.color, 'stroke-width': 1.3 }));
+      g.appendChild(text(def.label, {
+        x: cx + w / 2, y: y + 10.2, 'text-anchor': 'middle', 'font-family': FONT, 'font-size': 8.5,
+        'font-weight': 700, fill: def.color, 'letter-spacing': '0.3px'
+      }));
+      cx += w + 3;
+    });
+    return cx - x - (keys.length ? 3 : 0);
+  }
+  function focusWidth(keys) {
+    return keys.reduce(function (sum, k) { return sum + (FOCUS[k] ? FOCUS[k].label.length * 5.5 + 15 : 0); }, 0) - (keys.length ? 3 : 0);
+  }
+
+  /**
+   * The worst threats on each data flow, for labelling entry points. Analysing
+   * is too slow to repeat on every frame of a drag, so the last answer is kept
+   * until the model settles on something different.
+   */
+  P._threatMap = function () {
+    if (!this.showThreats || !TM.analyze) return {};
+    if (this.pending && this._threats) return this._threats;
+    var key = TM.serialize(this.model);
+    if (key !== this._threatKey) {
+      this._threatKey = key;
+      try { this._threats = TM.analyze(this.model).attack.byFlow; } catch (e) { this._threats = {}; }
+    }
+    return this._threats || {};
   };
 
   /**
@@ -386,52 +501,104 @@ window.TM = window.TM || {};
     var ports = (this.anchors && this.anchors[f.id]) || {};
     var a = ports.a || anchor(from, TM.center(to));
     var b = ports.b || anchor(to, TM.center(from));
-    var color = selected ? SELECT_BLUE : INK;
-    var crosses = TM.boundariesCrossed(this.model, f).length > 0;
+    var info = (this.surface && this.surface.flows[f.id]) || {};
+    var surf = info.entry ? SURFACE[info.surface] : null;
+    var color = selected ? SELECT_BLUE : (surf ? surf.color : INK);
+    var marker = 'url(#' + (selected ? 'tm-arrow-sel' : (surf ? surf.marker : 'tm-arrow')) + ')';
 
     var g = el('g', { 'data-id': f.id, 'data-kind': 'flow', class: 'tm-flow', style: 'cursor:pointer' });
     var d = 'M ' + a.x + ' ' + a.y + ' L ' + b.x + ' ' + b.y;
 
-    g.appendChild(el('path', { d: d, stroke: 'transparent', 'stroke-width': 14, fill: 'none' }));
-    g.appendChild(el('path', {
-      d: d, stroke: color, 'stroke-width': selected ? 2.6 : 1.8, fill: 'none',
-      'stroke-dasharray': crosses ? '7 4' : null,
-      'marker-end': 'url(#' + (selected ? 'tm-arrow-sel' : 'tm-arrow') + ')',
-      'marker-start': f.bidirectional ? 'url(#' + (selected ? 'tm-arrow-sel' : 'tm-arrow') + ')' : null
+    var line = g;
+    g = el('g', { 'data-id': f.id, 'data-kind': 'flow', class: 'tm-flow-label', style: 'cursor:pointer' });
+    /* DFD3: every line is solid except a trust boundary. An entry point is
+       told apart by its weight, its colour and the E-badge at the far end. */
+    line.appendChild(el('path', { d: d, stroke: 'transparent', 'stroke-width': 14, fill: 'none' }));
+    line.appendChild(el('path', {
+      d: d, stroke: color, 'stroke-width': selected ? 2.8 : (surf ? 2.5 : 1.8), fill: 'none',
+      'marker-end': marker,
+      'marker-start': f.bidirectional ? marker : null
     }));
 
     /* Offset the label slightly off the line so it never hides an arrowhead. */
     var len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     var offset = 11;
-    var mx = (a.x + b.x) / 2 + ((b.y - a.y) / len) * offset;
-    var my = (a.y + b.y) / 2 - ((b.x - a.x) / len) * offset;
-    var label = TM.label(f);
-    if (label) {
-      var lines = wrap(label, 26, 2);
-      var wpx = Math.max.apply(null, lines.map(function (l) { return l.length * 5.9; })) + 10;
-      var hpx = lines.length * 13 + 4;
-      g.appendChild(el('rect', {
-        x: mx - wpx / 2, y: my - hpx / 2 - 6, width: wpx, height: hpx, rx: 3,
-        fill: '#fbfcfe', 'fill-opacity': 0.92, stroke: selected ? SELECT_BLUE : 'none', 'stroke-width': 1
-      }));
-      lines.forEach(function (line, i) {
-        g.appendChild(text(line, {
-          x: mx, y: my - hpx / 2 + 4 + i * 13, 'text-anchor': 'middle',
-          'font-family': FONT, 'font-size': 11, 'font-weight': 600, fill: selected ? SELECT_BLUE : INK
-        }));
-      });
+    var at = (this.labelAt && this.labelAt[f.id]) || 0.5;
+    var mx = a.x + (b.x - a.x) * at + ((b.y - a.y) / len) * offset;
+    var my = a.y + (b.y - a.y) * at - ((b.x - a.x) / len) * offset;
+
+    /* Line 1: the ID and name. Line 2: protocol and what it carries, so no
+       flow is just "a line". Line 3: the worst threats on an entry point. */
+    var p = f.props || {};
+    var lines = wrap((info.id ? info.id + ' ' : '') + TM.label(f), 30, 2).map(function (t) {
+      return { text: t, size: 11, weight: 600, fill: selected ? SELECT_BLUE : INK, w: t.length * 5.9 };
+    });
+    var generic = TM.genericFlowReasons(f);
+    var detail;
+    if (generic.length) {
+      detail = 'generic flow: ' + generic[0];
+    } else {
+      var proto = p.protocol === 'Other' || p.protocol === 'Physical / manual transfer'
+        ? (p.protocolDetail || p.protocol) : p.protocol;
+      detail = wrap(proto, 30, 1)[0] + ' · ' + p.carries.join(' + ');
     }
+    lines.push({ text: detail, size: 9.5, weight: generic.length ? 700 : 400, fill: generic.length ? ACTOR_RED : MUTED, w: detail.length * 4.9 });
+    var hits = surf && this.threats ? this.threats[f.id] : null;
+    if (hits && hits.top.length) {
+      var refs = hits.top.map(function (t) { return t.ref; }).join(' · ') +
+        (hits.total > hits.top.length ? '  +' + (hits.total - hits.top.length) : '');
+      lines.push({ text: refs, size: 9.5, weight: 700, fill: hits.top[0].color, w: refs.length * 5.3 });
+    }
+    var wpx = Math.max.apply(null, lines.map(function (l) { return l.w; })) + 10;
+    var hpx = lines.length * 12.5 + 5;
+    var top = my - hpx / 2 - 6;
+    g.appendChild(el('rect', {
+      x: mx - wpx / 2, y: top, width: wpx, height: hpx, rx: 3,
+      fill: '#fbfcfe', 'fill-opacity': 0.94,
+      stroke: selected ? SELECT_BLUE : (generic.length ? ACTOR_RED : 'none'), 'stroke-width': 1,
+      'stroke-dasharray': generic.length && !selected ? '3 2' : null
+    }));
+    lines.forEach(function (line, i) {
+      g.appendChild(text(line.text, {
+        x: mx, y: top + 11.5 + i * 12.5, 'text-anchor': 'middle',
+        'font-family': FONT, 'font-size': line.size, 'font-weight': line.weight, fill: line.fill
+      }));
+    });
+
+    /* Under the label, in one row: asset marker, patient-safety badge, asset focus. */
+    var fns = TM.safetyFunctionsOf(f);
+    var focus = TM.assetFocusOf(f);
+    var rowW = (f.isAsset ? 27 : 0) + (fns.length ? 23 + fns.length * 8 : 0) + (focus.length ? focusWidth(focus) : 0);
+    var rx0 = mx - rowW / 2, ry0 = top + hpx + 3;
     if (f.isAsset) {
       g.appendChild(el('polygon', {
-        points: (mx + 3) + ',' + (my + 8) + ' ' + (mx + 15) + ',' + (my + 26) + ' ' + (mx - 9) + ',' + (my + 26),
+        points: (rx0 + 12) + ',' + ry0 + ' ' + (rx0 + 24) + ',' + (ry0 + 17) + ' ' + rx0 + ',' + (ry0 + 17),
         fill: ASSET_FILL, stroke: '#1d4c60', 'stroke-width': 1
       }));
+      rx0 += 27;
     }
-    if (TM.hasSafetyRole(f)) {
-      var fns = TM.safetyFunctionsOf(f);
-      safetyBadge(g, mx - (20 + fns.length * 8) / 2, my + (f.isAsset ? 28 : 8), fns);
+    if (fns.length) {
+      safetyBadge(g, rx0, ry0, fns);
+      rx0 += 23 + fns.length * 8;
     }
-    return g;
+    if (focus.length) focusChips(g, rx0, ry0 + 1.5, focus);
+
+    /* The entry point badge, near the end the attacker arrives at. */
+    if (surf) {
+      var t = len > 150 ? 1 - 52 / len : 0.72;
+      var ex = a.x + (b.x - a.x) * t, ey = a.y + (b.y - a.y) * t;
+      var tagText = info.entry + ' ' + surf.tag;
+      var tw = tagText.length * 5.6 + 10;
+      g.appendChild(el('rect', {
+        x: ex - tw / 2, y: ey - 8, width: tw, height: 16, rx: info.surface === 'external' ? 2 : 8,
+        fill: selected ? SELECT_BLUE : surf.color, stroke: '#ffffff', 'stroke-width': 1.2
+      }));
+      g.appendChild(text(tagText, {
+        x: ex, y: ey + 3.5, 'text-anchor': 'middle', 'font-family': FONT, 'font-size': 9.5,
+        'font-weight': 700, fill: '#ffffff', 'letter-spacing': '0.3px'
+      }));
+    }
+    return { line: line, label: g };
   };
 
   /* ---------------------------------------------------------------------
@@ -498,21 +665,44 @@ window.TM = window.TM || {};
     return result;
   }
 
+  /**
+   * Where along each flow its label sits. The middle, unless another label is
+   * already there - flows that converge on one element would otherwise stack
+   * their labels on top of each other - in which case it slides along the line.
+   */
+  function labelPositions(model, anchors) {
+    var taken = [], out = {};
+    var tries = [0.5, 0.33, 0.67, 0.2, 0.8];
+    model.flows.forEach(function (f) {
+      var ports = anchors[f.id];
+      if (!ports || !ports.a || !ports.b) return;
+      var best = tries[0], bestClash = Infinity, spot = null;
+      for (var i = 0; i < tries.length; i++) {
+        var x = ports.a.x + (ports.b.x - ports.a.x) * tries[i];
+        var y = ports.a.y + (ports.b.y - ports.a.y) * tries[i];
+        var clash = 0;
+        for (var j = 0; j < taken.length; j++) {
+          if (Math.abs(taken[j].x - x) < 150 && Math.abs(taken[j].y - y) < 58) clash += 1;
+        }
+        if (clash < bestClash) { bestClash = clash; best = tries[i]; spot = { x: x, y: y }; }
+        if (!clash) break;
+      }
+      out[f.id] = best;
+      if (spot) taken.push(spot);
+    });
+    return out;
+  }
+
   /** Point on the border of `node` in the direction of `toward`. */
   function anchor(node, toward) {
     var c = TM.center(node);
     var dx = toward.x - c.x, dy = toward.y - c.y;
     if (!dx && !dy) return c;
     var rx = node.w / 2 + 3, ry = node.h / 2 + 3;
-    var t;
-    if (node.type === 'process') {
-      t = 1 / Math.sqrt((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry));
-    } else {
-      t = Math.min(
-        Math.abs(dx) > 1e-6 ? rx / Math.abs(dx) : Infinity,
-        Math.abs(dy) > 1e-6 ? ry / Math.abs(dy) : Infinity
-      );
-    }
+    var t = Math.min(
+      Math.abs(dx) > 1e-6 ? rx / Math.abs(dx) : Infinity,
+      Math.abs(dy) > 1e-6 ? ry / Math.abs(dy) : Infinity
+    );
     return { x: c.x + dx * t, y: c.y + dy * t };
   }
 
@@ -606,6 +796,15 @@ window.TM = window.TM || {};
       }
 
       /* placement mode */
+      if (self.tool === 'actor') {
+        self.addNode('entity', p, {
+          title: 'Threat actor',
+          description: 'Where an attack starts.',
+          props: { entityKind: TM.THREAT_ACTOR, trustLevel: 'Untrusted (anonymous)' }
+        });
+        self.setTool('select');
+        return;
+      }
       if (TM.NODE_TYPES.indexOf(self.tool) !== -1) {
         self.addNode(self.tool, p);
         self.setTool('select');
@@ -763,8 +962,13 @@ window.TM = window.TM || {};
   };
 
   /** Place a new node centred on a world-space point. */
-  P.addNode = function (type, world) {
+  P.addNode = function (type, world, preset) {
     var n = TM.makeNode(type, world.x, world.y);
+    if (preset) {
+      if (preset.title) n.title = preset.title;
+      if (preset.description) n.description = preset.description;
+      Object.keys(preset.props || {}).forEach(function (k) { n.props[k] = preset.props[k]; });
+    }
     n.x = this._snap(n.x);
     n.y = this._snap(n.y);
     this.model.nodes.push(n);
@@ -844,12 +1048,12 @@ window.TM = window.TM || {};
     var legendW = 0, legendG = null;
     if (opts.legend !== false) {
       legendG = TM.buildLegend({ safety: this.hasSafety() });
-      legendW = 232;
+      legendW = Number(legendG.getAttribute('data-w'));
       legendG.setAttribute('transform', 'translate(' + (bounds.x + bounds.w + 16) + ',' + (bounds.y + titleH) + ')');
     }
 
     var totalW = bounds.w + (legendW ? legendW + 16 : 0);
-    var totalH = Math.max(bounds.h + titleH, legendW ? 250 + titleH : 0);
+    var totalH = Math.max(bounds.h + titleH, legendG ? Number(legendG.getAttribute('data-h')) + 8 + titleH : 0);
 
     var out = el('svg', {
       xmlns: NS, 'xmlns:xlink': 'http://www.w3.org/1999/xlink',
@@ -902,18 +1106,44 @@ window.TM = window.TM || {};
   TM.buildLegend = function (opts) {
     opts = opts || {};
     var g = el('g', { id: 'tm-legend' });
-    var W = opts.safety ? 258 : 224, rowH = 34, rows = opts.safety ? 7 : 6;
-    var H = 26 + rows * rowH;
-    g.appendChild(el('rect', { x: 0, y: 0, width: W, height: H, rx: 5, fill: '#ffffff', stroke: '#d3d9e4', 'stroke-width': 1 }));
-    g.appendChild(text('Diagram legend', { x: 10, y: 18, 'font-family': FONT, 'font-size': 12, 'font-weight': 700, fill: INK }));
+    var W = 272, rowH = 29;
+
+    function flowSample(x, y, key) {
+      var sf = SURFACE[key];
+      var sub = el('g');
+      sub.appendChild(el('path', { d: 'M ' + x + ' ' + y + ' h 40', stroke: sf.color, 'stroke-width': 2.5, fill: 'none', 'marker-end': 'url(#' + sf.marker + ')' }));
+      sub.appendChild(el('rect', { x: x + 2, y: y - 7, width: 24, height: 14, rx: key === 'external' ? 2 : 7, fill: sf.color, stroke: '#fff', 'stroke-width': 1 }));
+      sub.appendChild(text('E1', { x: x + 14, y: y + 3.3, 'text-anchor': 'middle', 'font-family': FONT, 'font-size': 8.5, 'font-weight': 700, fill: '#fff' }));
+      return sub;
+    }
 
     var items = [
-      ['Entity', function (x, y) { return el('rect', { x: x, y: y - 9, width: 44, height: 18, fill: '#fff', stroke: INK, 'stroke-width': 1.6 }); }],
-      ['Process', function (x, y) { return el('ellipse', { cx: x + 22, cy: y, rx: 22, ry: 10, fill: '#fff', stroke: INK, 'stroke-width': 1.6 }); }],
-      ['Data store', function (x, y) { return el('path', { d: 'M ' + x + ' ' + (y - 9) + ' h 44 M ' + x + ' ' + (y + 9) + ' h 44', stroke: INK, 'stroke-width': 2, fill: 'none' }); }],
-      ['Data flow', function (x, y) { return el('path', { d: 'M ' + x + ' ' + y + ' h 38', stroke: INK, 'stroke-width': 1.8, fill: 'none', 'marker-end': 'url(#tm-arrow)' }); }],
-      ['Trust boundary', function (x, y) { return el('rect', { x: x, y: y - 9, width: 44, height: 18, fill: 'none', stroke: BOUNDARY_RED, 'stroke-width': 1.8, 'stroke-dasharray': '5 3' }); }],
-      ['Asset', function (x, y) { return el('polygon', { points: (x + 22) + ',' + (y - 10) + ' ' + (x + 38) + ',' + (y + 9) + ' ' + (x + 6) + ',' + (y + 9), fill: ASSET_FILL, stroke: '#1d4c60', 'stroke-width': 1 }); }]
+      ['External entity', function (x, y) { return el('rect', { x: x, y: y - 9, width: 44, height: 18, fill: '#fff', stroke: INK, 'stroke-width': 1.6 }); },
+        'Outside your control: a person or system'],
+      ['Process', function (x, y) { return el('rect', { x: x, y: y - 9, width: 44, height: 18, rx: 7, fill: '#fff', stroke: INK, 'stroke-width': 1.6 }); },
+        'Running code under your control'],
+      ['Data store', function (x, y) {
+        var sub = el('g');
+        sub.appendChild(el('path', { d: 'M ' + (x + 6) + ' ' + (y - 6) + ' V ' + (y + 7) + ' A 16 4 0 0 0 ' + (x + 38) + ' ' + (y + 7) + ' V ' + (y - 6), fill: '#fff', stroke: INK, 'stroke-width': 1.6 }));
+        sub.appendChild(el('ellipse', { cx: x + 22, cy: y - 6, rx: 16, ry: 4, fill: '#fff', stroke: INK, 'stroke-width': 1.6 }));
+        return sub;
+      }],
+      ['Data flow', function (x, y) { return el('path', { d: 'M ' + x + ' ' + y + ' h 38', stroke: INK, 'stroke-width': 1.8, fill: 'none', 'marker-end': 'url(#tm-arrow)' }); },
+        'DF-n name / protocol · what it carries'],
+      ['Trust boundary', function (x, y) { return el('rect', { x: x, y: y - 9, width: 44, height: 18, fill: 'none', stroke: BOUNDARY_RED, 'stroke-width': 1.8, 'stroke-dasharray': '5 3' }); },
+        'TB-n · name · trust zone'],
+      ['Asset', function (x, y) { return el('polygon', { points: (x + 22) + ',' + (y - 10) + ' ' + (x + 38) + ',' + (y + 9) + ' ' + (x + 6) + ',' + (y + 9), fill: ASSET_FILL, stroke: '#1d4c60', 'stroke-width': 1 }); }],
+      ['Threat actor', function (x, y) { return el('rect', { x: x, y: y - 9, width: 44, height: 18, fill: '#fff5f5', stroke: ACTOR_RED, 'stroke-width': 2.2 }); },
+        'Where an attack starts'],
+      ['External attack surface', function (x, y) { return flowSample(x, y, 'external'); },
+        'Entry point from outside the system (EXT)'],
+      ['Internal attack surface', function (x, y) { return flowSample(x, y, 'internal'); },
+        'Entry point between parts of it (INT)'],
+      ['Security-relevant asset', function (x, y) {
+        var sub = el('g');
+        focusChips(sub, x - 2, y - 7, ['updateability']);
+        return sub;
+      }, 'UPDATE · INTEGRITY · SAFETY COMMS']
     ];
     if (opts.safety) {
       items.push(['Patient safety impact', function (x, y) {
@@ -922,14 +1152,19 @@ window.TM = window.TM || {};
         return sub;
       }, 'C control · A alarm · S stop · D data · T care']);
     }
+    var H = 26 + items.length * rowH + 4;
+    g.setAttribute('data-w', W);
+    g.setAttribute('data-h', H);
+    g.insertBefore(el('rect', { x: 0, y: 0, width: W, height: H, rx: 5, fill: '#ffffff', stroke: '#d3d9e4', 'stroke-width': 1 }), g.firstChild);
+    g.appendChild(text('Diagram legend (DFD3)', { x: 10, y: 18, 'font-family': FONT, 'font-size': 12, 'font-weight': 700, fill: INK }));
     items.forEach(function (item, i) {
       var y = 26 + rowH * i + rowH / 2;
       g.appendChild(item[1](12, y));
       g.appendChild(text(item[0], {
-        x: 68, y: y + (item[2] ? 0 : 4), 'font-family': FONT, 'font-size': 11.5, fill: INK
+        x: 68, y: y + (item[2] ? -1 : 4), 'font-family': FONT, 'font-size': 11.5, fill: INK
       }));
       if (item[2]) {
-        g.appendChild(text(item[2], { x: 68, y: y + 11, 'font-family': FONT, 'font-size': 9, fill: MUTED }));
+        g.appendChild(text(item[2], { x: 68, y: y + 10, 'font-family': FONT, 'font-size': 9, fill: MUTED }));
       }
     });
     return g;

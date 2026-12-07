@@ -500,6 +500,81 @@
       criticality: 'Critical (safety / life)'
     });
 
+    /* ---- layout --------------------------------------------------------
+     * The elements above are placed on the original compact grid. Flows now
+     * carry an ID, a protocol line and threat IDs, so the three zones are
+     * moved apart to give those labels room.
+     * ----------------------------------------------------------------- */
+    m.nodes.forEach(function (n) {
+      if (n.type === 'boundary') return;
+      if (n.x >= 940) n.x += 520;
+      else if (n.x >= 500) n.x += 260;
+    });
+    m.nodes.forEach(function (n) {
+      if (n.title === 'Hospital network') { n.x = 740; n.w = 500; }
+      if (n.title === 'Vendor cloud') { n.x = 1460; }
+    });
+
+    /* ---- where an attack starts ----------------------------------------
+     * The network is assumed hostile, so the diagram shows the attacker and
+     * what they can reach from outside: the hospital's name, address and time
+     * services, the clinical Wi-Fi itself, and the vendor's public API.
+     * ----------------------------------------------------------------- */
+    var attacker = node('entity', 1250, -100, 190, 74, 'External threat actor',
+      'On the internet, or on the hospital network after an initial foothold.', {
+        entityKind: TM.THREAT_ACTOR,
+        trustLevel: 'Untrusted (anonymous)',
+        authentication: 'None / anonymous',
+        logging: 'None',
+        dataClassification: 'Public',
+        criticality: 'Low'
+      });
+
+    var netsvc = node('entity', 1040, 490, 170, 74, 'Hospital network services',
+      'DNS, DHCP and NTP that the gateway and pumps rely on.', {
+        safetyFunctions: ['careDelivery'],
+        harmSeverity: 'Serious — injury needing professional intervention',
+        safetyFileRef: 'HAZ-015',
+        safetyNotes: 'A pump given the wrong gateway address or the wrong time stops receiving orders and stamps its records wrongly.',
+        entityKind: 'Network infrastructure service (DNS, DHCP, NTP…)',
+        trustLevel: 'Semi-trusted (authenticated)',
+        authentication: 'None / anonymous',
+        logging: 'Errors only',
+        dataClassification: 'Internal',
+        criticality: 'High',
+        owner: 'Hospital IT'
+      });
+
+    var HOSTILE = {
+      encryptionInTransit: 'None (cleartext)', flowIntegrity: 'None', throttling: 'None',
+      authentication: 'None / anonymous', authorization: 'None', logging: 'None',
+      dataClassification: 'Internal', criticality: 'High'
+    };
+    function hostile(extra) {
+      var out = {};
+      Object.keys(HOSTILE).forEach(function (k) { out[k] = HOSTILE[k]; });
+      Object.keys(extra).forEach(function (k) { out[k] = extra[k]; });
+      return out;
+    }
+
+    flow(attacker, netsvc, 'Spoofed DNS, DHCP and NTP replies',
+      'Forged answers that redirect devices or skew their clocks.', hostile({ protocol: 'Other' }));
+    flow(netsvc, gateway, 'Name, address and time service',
+      'What the gateway believes about where things are and what time it is.', hostile({
+        safetyFunctions: ['careDelivery'],
+        harmSeverity: 'Serious — injury needing professional intervention',
+        safetyFileRef: 'HAZ-015',
+        protocol: 'Other'
+      }));
+    flow(attacker, gateway, 'Rogue device on the clinical Wi-Fi',
+      'Direct traffic to the gateway from a device the attacker controls.', hostile({ protocol: 'Other' }));
+    flow(attacker, cloud, 'Attacks on the fleet API',
+      'Credential stuffing and API abuse against the internet-facing service.', hostile({
+        protocol: 'HTTPS / TLS', encryptionInTransit: 'TLS (server authenticated)',
+        flowIntegrity: 'Transport (TLS) only', throttling: 'Timeouts only',
+        logging: 'Security events logged', dataClassification: 'Restricted (PII / PHI / PCI)'
+      }));
+
     /* ---- FDA premarket categories -------------------------------------
      * Scale of compromise and security use cases for every element; origin,
      * support, SBOM, update mechanism and keys for software; what each path
@@ -513,6 +588,27 @@
     var IN_USE = 'In use for the intended use';
 
     annotate(m, {
+      'Pump enclosure (device)': { trustZone: TM.ZONE_TRUSTED },
+      'Hospital network': { trustZone: TM.ZONE_UNTRUSTED },
+      'Vendor cloud': { trustZone: TM.ZONE_EXTERNAL },
+      'External threat actor': { harmScope: MANY },
+      'Hospital network services': { harmScope: MANY, useCases: 'Programming, Alarming, Software update' },
+      'Spoofed DNS, DHCP and NTP replies': {
+        harmScope: MANY, carries: ['data'], interfaceState: IN_USE, replayProtection: 'None',
+        protocolDetail: 'DNS udp/53, DHCP udp/67, NTP udp/123'
+      },
+      'Name, address and time service': {
+        harmScope: MANY, useCases: 'Programming, Alarming, Software update', carries: ['data'],
+        interfaceState: IN_USE, replayProtection: 'None', protocolDetail: 'DNS udp/53, DHCP udp/67, NTP udp/123'
+      },
+      'Rogue device on the clinical Wi-Fi': {
+        harmScope: MANY, carries: ['data', 'commands'], interfaceState: IN_USE, replayProtection: 'None',
+        protocolDetail: 'Any IP traffic on the clinical VLAN'
+      },
+      'Attacks on the fleet API': {
+        harmScope: MANY, carries: ['data', 'commands'], interfaceState: IN_USE,
+        replayProtection: 'Timestamp or sequence number', protocolDetail: 'TLS 1.2, tcp/443'
+      },
       'Pump controller': {
         harmScope: ONE, useCases: 'Programming, Delivering therapy, Software update',
         softwareOrigin: 'Mixed — includes third-party components', componentSupport: 'Actively maintained',
@@ -522,7 +618,8 @@
       'Dose limit interlock': {
         harmScope: ONE, useCases: 'Delivering therapy, Drug library update',
         softwareOrigin: 'Proprietary (manufacturer-developed)', componentSupport: 'Actively maintained',
-        sbomRef: FIRMWARE, updateMechanism: UNSIGNED, keyManagement: 'No keys or credentials held'
+        sbomRef: FIRMWARE, updateMechanism: UNSIGNED, keyManagement: 'No keys or credentials held',
+        assetFocus: ['integrity']
       },
       'Alarm manager': {
         harmScope: ONE, useCases: 'Alarming',
@@ -535,7 +632,8 @@
         softwareOrigin: 'Mixed — includes third-party components',
         componentSupport: 'No longer maintained (end of support)',
         updateMechanism: 'Signed updates, no rollback protection',
-        keyManagement: 'Unique per device, stored in software'
+        keyManagement: 'Unique per device, stored in software',
+        assetFocus: ['updateability']
       },
       /* A hospital system: the manufacturer cannot say how it is updated or
          keyed, and the report lists those as open questions. */
@@ -548,9 +646,10 @@
         harmScope: MANY, useCases: 'Software update, Drug library update, Telemetry',
         softwareOrigin: 'Mixed — includes third-party components', componentSupport: 'Actively maintained',
         sbomRef: 'SBOM-FLEET-12', updateMechanism: 'Signed updates with rollback protection',
-        keyManagement: 'Unique per device, stored in software'
+        keyManagement: 'Unique per device, stored in software',
+        assetFocus: ['updateability']
       },
-      'Drug library (on device)': { harmScope: ONE, useCases: 'Delivering therapy, Drug library update' },
+      'Drug library (on device)': { harmScope: ONE, useCases: 'Delivering therapy, Drug library update', assetFocus: ['integrity'] },
       'Telemetry & event store': { harmScope: MANY, useCases: 'Telemetry' },
       'Nurse (bedside)': { harmScope: ONE, useCases: 'Programming, Alarming' },
       'Biomed / service tech': { harmScope: MANY, useCases: 'Drug library update, Software update' },
@@ -699,61 +798,64 @@
       {
         "id": "boundary-cgm-net",
         "type": "boundary",
-        "x": 40,
+        "x": 20,
         "y": 40,
-        "w": 360,
-        "h": 740,
+        "w": 310,
+        "h": 930,
         "title": "Untrusted lab network + BLE RF",
         "description": "Any peer on the isolated lab LAN, and the radio space around the appliance. No control is applied here.",
         "isAsset": false,
         "existingControls": "",
         "props": {
-          "boundaryKind": "Internet / DMZ perimeter"
+          "boundaryKind": "Internet / DMZ perimeter",
+          "trustZone": "Untrusted — customer or public network"
         }
       },
       {
         "id": "boundary-cgm-appliance",
         "type": "boundary",
-        "x": 440,
+        "x": 600,
         "y": 40,
-        "w": 900,
-        "h": 800,
+        "w": 1250,
+        "h": 1110,
         "title": "GlucoSense CGM-3000 appliance (Raspberry Pi 5)",
         "description": "The device under test. All lab services bind 0.0.0.0 with no host firewall, and its physical interfaces — USB ports, Bluetooth radio and touch panel — are live at the bedside.",
         "isAsset": false,
         "existingControls": "",
         "props": {
-          "boundaryKind": "Physical / facility"
+          "boundaryKind": "Physical / facility",
+          "trustZone": "Trusted — device internal components"
         }
       },
       {
         "id": "boundary-cgm-host",
         "type": "boundary",
-        "x": 440,
-        "y": 900,
-        "w": 560,
-        "h": 150,
+        "x": 600,
+        "y": 1520,
+        "w": 1080,
+        "h": 170,
         "title": "Host OS / root (SSH)",
         "description": "The Linux host the services run on. Root is the crown jewel (SEC-HAZ-009).",
         "isAsset": false,
         "existingControls": "",
         "props": {
-          "boundaryKind": "Privilege level"
+          "boundaryKind": "Privilege level",
+          "trustZone": "Trusted — device internal components"
         }
       },
       {
         "id": "entity-attacker",
         "type": "entity",
-        "x": 90,
-        "y": 120,
-        "w": 160,
-        "h": 70,
+        "x": 60,
+        "y": 330,
+        "w": 210,
+        "h": 84,
         "title": "Unauthenticated network client",
         "description": "Any device on the lab LAN, and the student's Kali box. Anonymous until it defeats a control.",
         "isAsset": false,
         "existingControls": "",
         "props": {
-          "entityKind": "External system",
+          "entityKind": "Threat actor (where an attack starts)",
           "trustLevel": "Untrusted (anonymous)",
           "authentication": "None / anonymous",
           "logging": "None",
@@ -765,8 +867,8 @@
       {
         "id": "entity-clinician",
         "type": "entity",
-        "x": 90,
-        "y": 300,
+        "x": 60,
+        "y": 850,
         "w": 160,
         "h": 70,
         "title": "Clinician / caregiver",
@@ -794,8 +896,8 @@
       {
         "id": "entity-ehr",
         "type": "entity",
-        "x": 90,
-        "y": 480,
+        "x": 60,
+        "y": 110,
         "w": 160,
         "h": 70,
         "title": "Hospital LIS / EHR interface",
@@ -816,8 +918,8 @@
       {
         "id": "process-web",
         "type": "process",
-        "x": 500,
-        "y": 110,
+        "x": 660,
+        "y": 300,
         "w": 190,
         "h": 92,
         "title": "Web admin console (Flask)",
@@ -853,8 +955,8 @@
       {
         "id": "process-hl7",
         "type": "process",
-        "x": 780,
-        "y": 110,
+        "x": 660,
+        "y": 100,
         "w": 190,
         "h": 92,
         "title": "HL7 MLLP listener",
@@ -890,8 +992,8 @@
       {
         "id": "process-mqtt",
         "type": "process",
-        "x": 1060,
-        "y": 110,
+        "x": 660,
+        "y": 500,
         "w": 190,
         "h": 92,
         "title": "MQTT broker (mosquitto)",
@@ -929,8 +1031,8 @@
       {
         "id": "process-ble",
         "type": "process",
-        "x": 500,
-        "y": 470,
+        "x": 660,
+        "y": 690,
         "w": 180,
         "h": 92,
         "title": "BLE advertiser (runs as root)",
@@ -966,8 +1068,8 @@
       {
         "id": "process-kiosk",
         "type": "process",
-        "x": 770,
-        "y": 470,
+        "x": 1040,
+        "y": 760,
         "w": 180,
         "h": 92,
         "title": "Bedside kiosk (Chromium / matchbox on DSI panel)",
@@ -1005,8 +1107,8 @@
       {
         "id": "process-host",
         "type": "process",
-        "x": 500,
-        "y": 925,
+        "x": 660,
+        "y": 1560,
         "w": 190,
         "h": 90,
         "title": "Host shell (biomed via SSH)",
@@ -1035,8 +1137,8 @@
       {
         "id": "datastore-userdb",
         "type": "datastore",
-        "x": 500,
-        "y": 280,
+        "x": 1040,
+        "y": 140,
         "w": 190,
         "h": 76,
         "title": "User store (cgm.db, SQLite)",
@@ -1061,8 +1163,8 @@
       {
         "id": "datastore-conf",
         "type": "datastore",
-        "x": 780,
-        "y": 280,
+        "x": 1040,
+        "y": 300,
         "w": 190,
         "h": 76,
         "title": "Device config (cgm.conf)",
@@ -1081,14 +1183,17 @@
           "criticality": "High",
           "owner": "Firmware team",
           "harmScope": "Single device / single patient",
-          "useCases": "Device administration"
+          "useCases": "Device administration",
+          "assetFocus": [
+            "integrity"
+          ]
         }
       },
       {
         "id": "datastore-glucose",
         "type": "datastore",
-        "x": 1060,
-        "y": 280,
+        "x": 1420,
+        "y": 500,
         "w": 190,
         "h": 76,
         "title": "Glucose telemetry (MQTT glucose/#, retained)",
@@ -1115,14 +1220,17 @@
           "safetyFileRef": "SEC-HAZ-001, RC-011",
           "safetyNotes": "The reading and alarm state a clinician or automated-delivery loop consumes. If it can be written with no integrity control, a fabricated 'in range' value hides a real low.",
           "harmScope": "Single device / single patient",
-          "useCases": "Glucose monitoring, Alarming"
+          "useCases": "Glucose monitoring, Alarming",
+          "assetFocus": [
+            "safetyComms"
+          ]
         }
       },
       {
         "id": "datastore-root",
         "type": "datastore",
-        "x": 760,
-        "y": 932,
+        "x": 1410,
+        "y": 1565,
         "w": 200,
         "h": 80,
         "title": "Root filesystem / sudoers (/etc/sudoers.d, /root)",
@@ -1141,14 +1249,18 @@
           "criticality": "High",
           "owner": "Platform team",
           "harmScope": "Single device / single patient",
-          "useCases": "Device administration, Software update"
+          "useCases": "Device administration, Software update",
+          "assetFocus": [
+            "integrity",
+            "updateability"
+          ]
         }
       },
       {
         "id": "entity-sensor",
         "type": "entity",
-        "x": 1060,
-        "y": 460,
+        "x": 1420,
+        "y": 320,
         "w": 180,
         "h": 70,
         "title": "CGM sensor + BLE gateway",
@@ -1176,8 +1288,8 @@
       {
         "id": "asset-phi",
         "type": "asset",
-        "x": 1290,
-        "y": 120,
+        "x": 1710,
+        "y": 130,
         "w": 96,
         "h": 82,
         "title": "Patient glucose data / PHI",
@@ -1196,8 +1308,8 @@
       {
         "id": "asset-alarm",
         "type": "asset",
-        "x": 1290,
-        "y": 280,
+        "x": 1710,
+        "y": 330,
         "w": 96,
         "h": 82,
         "title": "Hypo / hyper alarm path",
@@ -1217,14 +1329,17 @@
           "safetyFileRef": "SEC-HAZ-001, RC-012",
           "safetyNotes": "If a real hypoglycaemia alarm is suppressed (by a forged reading or a frozen display), the last warning before harm is gone.",
           "harmScope": "Single device / single patient",
-          "useCases": "Alarming"
+          "useCases": "Alarming",
+          "assetFocus": [
+            "safetyComms"
+          ]
         }
       },
       {
         "id": "asset-creds",
         "type": "asset",
-        "x": 1290,
-        "y": 440,
+        "x": 1710,
+        "y": 530,
         "w": 96,
         "h": 82,
         "title": "Device & broker credentials",
@@ -1237,29 +1352,33 @@
           "criticality": "High",
           "owner": "Platform team",
           "harmScope": "Multiple devices or patients at once",
-          "useCases": "Device administration"
+          "useCases": "Device administration",
+          "assetFocus": [
+            "integrity"
+          ]
         }
       },
       {
         "id": "boundary-cgm-bedside",
         "type": "boundary",
-        "x": 1060,
-        "y": 900,
-        "w": 340,
-        "h": 180,
+        "x": 940,
+        "y": 1270,
+        "w": 390,
+        "h": 170,
         "title": "Unattended bedside (physical access)",
         "description": "The patient bay itself. Anyone who can walk up to the appliance can touch its screen, plug into its ports and stand inside Bluetooth range, usually unobserved.",
         "isAsset": false,
         "existingControls": "",
         "props": {
-          "boundaryKind": "Physical / facility"
+          "boundaryKind": "Physical / facility",
+          "trustZone": "Untrusted — customer or public network"
         }
       },
       {
         "id": "entity-physical",
         "type": "entity",
-        "x": 1130,
-        "y": 955,
+        "x": 1040,
+        "y": 1320,
         "w": 160,
         "h": 70,
         "title": "Visitor at the bedside",
@@ -1267,7 +1386,7 @@
         "isAsset": false,
         "existingControls": "",
         "props": {
-          "entityKind": "Human user",
+          "entityKind": "Threat actor (where an attack starts)",
           "trustLevel": "Untrusted (anonymous)",
           "authentication": "None / anonymous",
           "logging": "None",
@@ -1279,8 +1398,8 @@
       {
         "id": "process-usb",
         "type": "process",
-        "x": 500,
-        "y": 660,
+        "x": 1420,
+        "y": 1010,
         "w": 190,
         "h": 92,
         "title": "USB host ports (udev auto-mount)",
@@ -1317,8 +1436,8 @@
       {
         "id": "process-bt",
         "type": "process",
-        "x": 760,
-        "y": 660,
+        "x": 1040,
+        "y": 1010,
         "w": 200,
         "h": 92,
         "title": "Bluetooth stack (BlueZ / bluetoothd, root)",
@@ -1355,8 +1474,8 @@
       {
         "id": "process-touch",
         "type": "process",
-        "x": 1040,
-        "y": 660,
+        "x": 660,
+        "y": 1010,
         "w": 200,
         "h": 92,
         "title": "Touchscreen HMI (DSI panel + libinput)",

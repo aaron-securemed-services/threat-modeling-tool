@@ -36,28 +36,30 @@
       "isAsset": false,
       "existingControls": "",
       "props": {
-        "boundaryKind": "Machine / process boundary"
+        "boundaryKind": "Machine / process boundary",
+        "trustZone": "Trusted — device internal components"
       }
     },
     {
       "id": "boundary-msox8623-2",
       "type": "boundary",
-      "x": 500,
+      "x": 740,
       "y": 60,
-      "w": 400,
+      "w": 500,
       "h": 560,
       "title": "Hospital network",
       "description": "The clinical network the pump joins over Wi-Fi.",
       "isAsset": false,
       "existingControls": "",
       "props": {
-        "boundaryKind": "Network segment"
+        "boundaryKind": "Network segment",
+        "trustZone": "Untrusted — customer or public network"
       }
     },
     {
       "id": "boundary-msox8623-3",
       "type": "boundary",
-      "x": 940,
+      "x": 1460,
       "y": 60,
       "w": 340,
       "h": 560,
@@ -66,7 +68,8 @@
       "isAsset": false,
       "existingControls": "",
       "props": {
-        "boundaryKind": "Third-party or vendor"
+        "boundaryKind": "Third-party or vendor",
+        "trustZone": "External — manufacturer-managed infrastructure"
       }
     },
     {
@@ -142,7 +145,10 @@
         "componentSupport": "Actively maintained",
         "sbomRef": "SBOM-IP-2200 §1 (pump firmware)",
         "updateMechanism": "Unauthenticated (unsigned image, file, USB or service tool)",
-        "keyManagement": "No keys or credentials held"
+        "keyManagement": "No keys or credentials held",
+        "assetFocus": [
+          "integrity"
+        ]
       }
     },
     {
@@ -213,13 +219,16 @@
         "criticality": "Critical (safety / life)",
         "owner": "Pharmacy informatics",
         "harmScope": "Single device / single patient",
-        "useCases": "Delivering therapy, Drug library update"
+        "useCases": "Delivering therapy, Drug library update",
+        "assetFocus": [
+          "integrity"
+        ]
       }
     },
     {
       "id": "entity-msox8623-8",
       "type": "entity",
-      "x": 540,
+      "x": 800,
       "y": 140,
       "w": 170,
       "h": 74,
@@ -249,7 +258,7 @@
     {
       "id": "entity-msox8623-9",
       "type": "entity",
-      "x": 540,
+      "x": 800,
       "y": 250,
       "w": 170,
       "h": 74,
@@ -278,7 +287,7 @@
     {
       "id": "process-msox8623-a",
       "type": "process",
-      "x": 540,
+      "x": 800,
       "y": 370,
       "w": 190,
       "h": 92,
@@ -311,13 +320,16 @@
         "softwareOrigin": "Mixed — includes third-party components",
         "componentSupport": "No longer maintained (end of support)",
         "updateMechanism": "Signed updates, no rollback protection",
-        "keyManagement": "Unique per device, stored in software"
+        "keyManagement": "Unique per device, stored in software",
+        "assetFocus": [
+          "updateability"
+        ]
       }
     },
     {
       "id": "process-msox8623-b",
       "type": "process",
-      "x": 540,
+      "x": 800,
       "y": 500,
       "w": 190,
       "h": 88,
@@ -354,7 +366,7 @@
     {
       "id": "process-msox8623-c",
       "type": "process",
-      "x": 980,
+      "x": 1500,
       "y": 190,
       "w": 190,
       "h": 92,
@@ -387,13 +399,16 @@
         "componentSupport": "Actively maintained",
         "sbomRef": "SBOM-FLEET-12",
         "updateMechanism": "Signed updates with rollback protection",
-        "keyManagement": "Unique per device, stored in software"
+        "keyManagement": "Unique per device, stored in software",
+        "assetFocus": [
+          "updateability"
+        ]
       }
     },
     {
       "id": "datastore-msox8623-d",
       "type": "datastore",
-      "x": 980,
+      "x": 1500,
       "y": 350,
       "w": 190,
       "h": 66,
@@ -425,7 +440,7 @@
     {
       "id": "asset-msox8623-e",
       "type": "asset",
-      "x": 990,
+      "x": 1510,
       "y": 480,
       "w": 100,
       "h": 86,
@@ -447,6 +462,56 @@
         "owner": "Clinical service",
         "harmScope": "Single device / single patient",
         "useCases": "Delivering therapy"
+      }
+    },
+    {
+      "id": "entity-msox8623-nr",
+      "type": "entity",
+      "x": 1250,
+      "y": -100,
+      "w": 190,
+      "h": 74,
+      "title": "External threat actor",
+      "description": "On the internet, or on the hospital network after an initial foothold.",
+      "isAsset": false,
+      "existingControls": "",
+      "props": {
+        "entityKind": "Threat actor (where an attack starts)",
+        "trustLevel": "Untrusted (anonymous)",
+        "authentication": "None / anonymous",
+        "logging": "None",
+        "dataClassification": "Public",
+        "criticality": "Low",
+        "harmScope": "Multiple devices or patients at once"
+      }
+    },
+    {
+      "id": "entity-msox8623-ns",
+      "type": "entity",
+      "x": 1040,
+      "y": 490,
+      "w": 170,
+      "h": 74,
+      "title": "Hospital network services",
+      "description": "DNS, DHCP and NTP that the gateway and pumps rely on.",
+      "isAsset": false,
+      "existingControls": "",
+      "props": {
+        "safetyFunctions": [
+          "careDelivery"
+        ],
+        "harmSeverity": "Serious — injury needing professional intervention",
+        "safetyFileRef": "HAZ-015",
+        "safetyNotes": "A pump given the wrong gateway address or the wrong time stops receiving orders and stamps its records wrongly.",
+        "entityKind": "Network infrastructure service (DNS, DHCP, NTP…)",
+        "trustLevel": "Semi-trusted (authenticated)",
+        "authentication": "None / anonymous",
+        "logging": "Errors only",
+        "dataClassification": "Internal",
+        "criticality": "High",
+        "owner": "Hospital IT",
+        "harmScope": "Multiple devices or patients at once",
+        "useCases": "Programming, Alarming, Software update"
       }
     }
   ],
@@ -871,6 +936,130 @@
         "interfaceState": "In use for the intended use",
         "replayProtection": "Not applicable — not a replayable channel",
         "protocolDetail": "Audible and visual alarm at the pump"
+      }
+    },
+    {
+      "id": "flow-msox8623-x12",
+      "type": "flow",
+      "from": "entity-msox8623-nr",
+      "to": "entity-msox8623-ns",
+      "bidirectional": false,
+      "title": "Spoofed DNS, DHCP and NTP replies",
+      "description": "Forged answers that redirect devices or skew their clocks.",
+      "isAsset": false,
+      "existingControls": "",
+      "props": {
+        "encryptionInTransit": "None (cleartext)",
+        "flowIntegrity": "None",
+        "throttling": "None",
+        "authentication": "None / anonymous",
+        "authorization": "None",
+        "logging": "None",
+        "dataClassification": "Internal",
+        "criticality": "High",
+        "protocol": "Other",
+        "harmScope": "Multiple devices or patients at once",
+        "carries": [
+          "data"
+        ],
+        "interfaceState": "In use for the intended use",
+        "replayProtection": "None",
+        "protocolDetail": "DNS udp/53, DHCP udp/67, NTP udp/123"
+      }
+    },
+    {
+      "id": "flow-msox8623-x13",
+      "type": "flow",
+      "from": "entity-msox8623-ns",
+      "to": "process-msox8623-a",
+      "bidirectional": false,
+      "title": "Name, address and time service",
+      "description": "What the gateway believes about where things are and what time it is.",
+      "isAsset": false,
+      "existingControls": "",
+      "props": {
+        "encryptionInTransit": "None (cleartext)",
+        "flowIntegrity": "None",
+        "throttling": "None",
+        "authentication": "None / anonymous",
+        "authorization": "None",
+        "logging": "None",
+        "dataClassification": "Internal",
+        "criticality": "High",
+        "safetyFunctions": [
+          "careDelivery"
+        ],
+        "harmSeverity": "Serious — injury needing professional intervention",
+        "safetyFileRef": "HAZ-015",
+        "protocol": "Other",
+        "harmScope": "Multiple devices or patients at once",
+        "useCases": "Programming, Alarming, Software update",
+        "carries": [
+          "data"
+        ],
+        "interfaceState": "In use for the intended use",
+        "replayProtection": "None",
+        "protocolDetail": "DNS udp/53, DHCP udp/67, NTP udp/123"
+      }
+    },
+    {
+      "id": "flow-msox8623-x14",
+      "type": "flow",
+      "from": "entity-msox8623-nr",
+      "to": "process-msox8623-a",
+      "bidirectional": false,
+      "title": "Rogue device on the clinical Wi-Fi",
+      "description": "Direct traffic to the gateway from a device the attacker controls.",
+      "isAsset": false,
+      "existingControls": "",
+      "props": {
+        "encryptionInTransit": "None (cleartext)",
+        "flowIntegrity": "None",
+        "throttling": "None",
+        "authentication": "None / anonymous",
+        "authorization": "None",
+        "logging": "None",
+        "dataClassification": "Internal",
+        "criticality": "High",
+        "protocol": "Other",
+        "harmScope": "Multiple devices or patients at once",
+        "carries": [
+          "data",
+          "commands"
+        ],
+        "interfaceState": "In use for the intended use",
+        "replayProtection": "None",
+        "protocolDetail": "Any IP traffic on the clinical VLAN"
+      }
+    },
+    {
+      "id": "flow-msox8623-x15",
+      "type": "flow",
+      "from": "entity-msox8623-nr",
+      "to": "process-msox8623-c",
+      "bidirectional": false,
+      "title": "Attacks on the fleet API",
+      "description": "Credential stuffing and API abuse against the internet-facing service.",
+      "isAsset": false,
+      "existingControls": "",
+      "props": {
+        "encryptionInTransit": "TLS (server authenticated)",
+        "flowIntegrity": "Transport (TLS) only",
+        "throttling": "Timeouts only",
+        "authentication": "None / anonymous",
+        "authorization": "None",
+        "logging": "Security events logged",
+        "dataClassification": "Restricted (PII / PHI / PCI)",
+        "criticality": "High",
+        "protocol": "HTTPS / TLS",
+        "harmScope": "Multiple devices or patients at once",
+        "carries": [
+          "data",
+          "commands"
+        ],
+        "interfaceState": "In use for the intended use",
+        "replayProtection": "Timestamp or sequence number",
+        "protocolDetail": "TLS 1.2, tcp/443"
       }
     }
   ],

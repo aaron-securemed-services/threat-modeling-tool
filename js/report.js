@@ -71,6 +71,30 @@ window.TM = window.TM || {};
   }
   var STATUS_WORD = { ok: 'Stated', partial: 'Partial', missing: 'Missing' };
 
+  /** "Crosses TB-1, TB-2 via E3 (DF-2, external attack surface)" for one threat, or ''. */
+  function pathText(f) {
+    var p = f.path;
+    if (!p) return '';
+    if (p.flow) {
+      var crosses = p.boundaries.length ? 'Crosses ' + p.boundaries.join(', ') + ' via ' : 'Travels on ';
+      return crosses + (p.entry ? p.entry + ' (' + p.flow + ', ' + p.surface + ' attack surface)' : p.flow);
+    }
+    return p.reachedVia && p.reachedVia.length ? 'Reached through ' + p.reachedVia.join(', ') : '';
+  }
+  var FOCUS_WORD = { updateability: 'Updateability', integrity: 'Integrity', safetyComms: 'Safety-critical communication' };
+  /** "Integrity; Updateability (derived)" for one row of the asset table. */
+  function focusText(row) {
+    return row.focus.map(function (x) { return FOCUS_WORD[x.key] + (x.derived ? ' (derived)' : ''); }).join('; ');
+  }
+  var ASSET_NOTE = 'This is what was marked as an asset or flagged as security-relevant, plus what the tool derives: a ' +
+    'data flow that carries code, or one with a control, alarm or safety-stop function. It is not a list of everything ' +
+    'that matters - an element that is not here can still carry critical threats. Being listed changes no rating; ' +
+    'marking an element as an asset does.';
+  function zoneText(b) {
+    var z = TM.zone(b.props && b.props.trustZone);
+    return z ? z.value : '';
+  }
+
   /* What a threat model does not contain. Listed so the report is not
      mistaken for the whole cybersecurity section of a submission. */
   var OUTSIDE = [
@@ -212,9 +236,10 @@ window.TM = window.TM || {};
 
     var boundaries = model.nodes.filter(function (n) { return n.type === 'boundary'; });
     if (boundaries.length) {
-      out.push('<h3>2.1 Trust boundaries</h3><table><thead><tr><th>Boundary</th><th>Kind</th><th>Description</th></tr></thead><tbody>');
+      out.push('<h3>2.1 Trust boundaries</h3><table><thead><tr><th>ID</th><th>Boundary</th><th>Trust zone</th><th>Kind</th><th>Description</th></tr></thead><tbody>');
       boundaries.forEach(function (b) {
-        out.push('<tr><td><b>' + esc(TM.label(b)) + '</b></td><td>' + dash(b.props.boundaryKind) +
+        out.push('<tr><td><b>' + esc(a.attack.boundaryId[b.id]) + '</b></td><td><b>' + esc(TM.label(b)) + '</b></td><td>' +
+          (zoneText(b) ? esc(zoneText(b)) : '<span class="missing-trace">not set</span>') + '</td><td>' + dash(b.props.boundaryKind) +
           '</td><td>' + dash(b.description) + '</td></tr>');
       });
       out.push('</tbody></table>');
@@ -237,16 +262,68 @@ window.TM = window.TM || {};
     }
 
     if (model.flows.length) {
-      out.push('<h3>2.3 Data flows</h3><table><thead><tr><th>Flow</th><th>Source</th><th>Destination</th>' +
+      out.push('<h3>2.3 Data flows</h3><table><thead><tr><th>ID</th><th>Flow</th><th>Source</th><th>Destination</th>' +
         '<th>Protocol</th><th>Encryption</th><th>Crosses boundary</th><th>Classification</th></tr></thead><tbody>');
       model.flows.forEach(function (f) {
         var from = TM.nodeById(model, f.from), to = TM.nodeById(model, f.to);
-        var crossed = TM.boundariesCrossed(model, f).map(TM.label).join(', ');
-        out.push('<tr><td><b>' + esc(TM.label(f)) + '</b></td><td>' + esc(TM.label(from)) + '</td><td>' +
+        var crossed = TM.boundariesCrossed(model, f).map(function (b) {
+          return a.attack.boundaryId[b.id] + ' ' + TM.label(b);
+        }).join(', ');
+        var vague = TM.genericFlowReasons(f);
+        out.push('<tr><td><b>' + esc(a.attack.flowId[f.id]) + '</b></td><td><b>' + esc(TM.label(f)) + '</b>' +
+          (vague.length ? '<br><span class="missing-trace">generic: ' + esc(vague.join(', ')) + '</span>' : '') +
+          '</td><td>' + esc(TM.label(from)) + '</td><td>' +
           esc(TM.label(to)) + (f.bidirectional ? ' <span class="muted">(bidirectional)</span>' : '') +
           '</td><td>' + dash(f.props.protocol) + '</td><td>' + dash(f.props.encryptionInTransit) +
           '</td><td>' + (crossed ? esc(crossed) : '<span class="muted">no</span>') + '</td><td>' +
           dash(f.props.dataClassification) + '</td></tr>');
+      });
+      out.push('</tbody></table>');
+    }
+
+    /* ---- attack surface ---- */
+    out.push('<h3>2.4 Attack surface and entry points</h3>');
+    out.push('<p>' + (a.attack.actors.length
+      ? 'An attack starts at: <b>' + esc(a.attack.actors.join(', ')) + '</b>. '
+      : '<span class="missing-trace">No threat actor is drawn</span>, so the diagram does not show where an attack starts. ') +
+      'An entry point is a data flow an attacker can use to get further in. The <b>external</b> attack surface starts ' +
+      'outside the system: at a threat actor, an untrusted actor, or in an untrusted or manufacturer-managed zone. The ' +
+      '<b>internal</b> one is a boundary between parts of the system, or a service, debug or dormant interface.</p>');
+    if (!a.attack.entries.length) {
+      out.push('<p class="muted">No entry point was found. Draw the trust boundaries, set their trust zones, and add a threat actor.</p>');
+    } else {
+      out.push('<table><thead><tr><th>Entry</th><th>Surface</th><th>Data flow</th><th>From → to</th>' +
+        '<th>Crosses</th><th>Why it is an entry point</th><th>Worst threats</th><th class="num">All</th></tr></thead><tbody>');
+      a.attack.entries.forEach(function (e) {
+        out.push('<tr><td><b>' + esc(e.id) + '</b></td><td><span class="surface-' + e.surface + '">' +
+          (e.surface === 'external' ? 'External' : 'Internal') + '</span></td><td>' + esc(e.df) + ' ' + esc(e.label) +
+          '</td><td>' + esc(e.from) + (e.bidirectional ? ' ↔ ' : ' → ') + esc(e.to) + '</td><td>' +
+          (e.boundaries.length ? esc(e.boundaries.join(', ')) : '<span class="muted">—</span>') + '</td><td>' +
+          esc(e.reason.charAt(0).toUpperCase() + e.reason.slice(1)) + '</td><td>' +
+          e.top.map(function (t) { return '<b>' + esc(t.ref) + '</b> ' + esc(t.title); }).join('<br>') +
+          '</td><td class="num">' + e.total + '</td></tr>');
+      });
+      out.push('</tbody></table>');
+    }
+
+    /* ---- assets ---- */
+    out.push('<h3>2.5 Assets and why they matter</h3>');
+    if (!a.assets.length) {
+      out.push('<p class="muted">Nothing is marked as an asset or flagged as security-relevant. Mark what the system ' +
+        'exists to protect, and tick why under <em>Security-relevant asset</em>.</p>');
+    } else {
+      out.push('<p class="muted">' + esc(ASSET_NOTE) + ' Update paths are detailed in section 7.3 and patient-safety ' +
+        'threats in section 5.</p>');
+      out.push('<table><thead><tr><th>Asset</th><th>Type</th><th>Marked ▲</th><th>Security relevance</th>' +
+        '<th>Worst threats</th><th class="num">Threats</th><th class="num">Open</th></tr></thead><tbody>');
+      a.assets.forEach(function (r) {
+        out.push('<tr><td><b>' + (r.ref ? esc(r.ref) + ' ' : '') + esc(r.label) + '</b></td><td>' + typeLabel(r.type) +
+          '</td><td class="num">' + (r.marked ? '▲' : '') + '</td><td>' +
+          (r.focus.length ? esc(focusText(r)) : '<span class="muted">not stated</span>') + '</td><td>' +
+          (r.top.length
+            ? r.top.map(function (t) { return '<b>' + esc(t.ref) + '</b> ' + esc(t.title); }).join('<br>')
+            : '<span class="muted">none raised</span>') +
+          '</td><td class="num">' + r.total + '</td><td class="num">' + r.open + '</td></tr>');
       });
       out.push('</tbody></table>');
     }
@@ -297,9 +374,7 @@ window.TM = window.TM || {};
           out.push('<div class="fda-tags muted">' + esc(fdaLine(f)) + '</div>');
           if (f.safety) out.push(safetyPanel(f));
           if (f.via) out.push('<div class="muted">Via data flow: ' + esc(f.via) + '</div>');
-          if (f.crossings && f.crossings.length) {
-            out.push('<div class="muted">Crosses: ' + esc(f.crossings.join(', ')) + '</div>');
-          }
+          if (pathText(f)) out.push('<div class="muted">Path: ' + esc(pathText(f)) + '</div>');
           if (f.existingControls) {
             out.push('<div class="mitig"><b>Controls already in place</b><div>' + esc(f.existingControls) + '</div></div>');
           }
@@ -947,6 +1022,7 @@ window.TM = window.TM || {};
     '.cvss-current code{background:#f2f5fa;padding:1px 5px;border-radius:3px;font-size:11px}',
     '.cvss-box{margin-top:7px;padding-top:6px;border-top:1px dashed #d3d9e4;font-size:12.5px}',
     '.fda-tags{font-size:11.5px;margin-top:3px}',
+    '.surface-external{color:#c2410c;font-weight:700}.surface-internal{color:#6d28d9;font-weight:700}',
     '.report-diagram{margin:14px 0;text-align:center;break-inside:avoid;page-break-inside:avoid}',
     '.report-diagram img{display:block;margin:0 auto;max-width:100%;max-height:165mm;height:auto;border:1px solid #d3d9e4;border-radius:4px}',
     '.doc-ok{color:#1f5c36;font-weight:600}.doc-partial{color:#96520a;font-weight:600}.doc-missing{color:#c62828;font-weight:600}'
@@ -1031,10 +1107,11 @@ window.TM = window.TM || {};
     if (boundaries.length) {
       L.push('### 2.1 Trust boundaries');
       L.push('');
-      L.push('| Boundary | Kind | Description |');
-      L.push('| --- | --- | --- |');
+      L.push('| ID | Boundary | Trust zone | Kind | Description |');
+      L.push('| --- | --- | --- | --- | --- |');
       boundaries.forEach(function (b) {
-        L.push('| ' + md(TM.label(b)) + ' | ' + md(plain(b.props.boundaryKind)) + ' | ' + md(b.description || '—') + ' |');
+        L.push('| ' + a.attack.boundaryId[b.id] + ' | ' + md(TM.label(b)) + ' | ' + md(zoneText(b) || '**not set**') +
+          ' | ' + md(plain(b.props.boundaryKind)) + ' | ' + md(b.description || '—') + ' |');
       });
       L.push('');
     }
@@ -1056,16 +1133,55 @@ window.TM = window.TM || {};
     if (model.flows.length) {
       L.push('### 2.3 Data flows');
       L.push('');
-      L.push('| Flow | Source | Destination | Protocol | Encryption | Crosses boundary |');
-      L.push('| --- | --- | --- | --- | --- | --- |');
+      L.push('| ID | Flow | Source | Destination | Protocol | Encryption | Crosses boundary |');
+      L.push('| --- | --- | --- | --- | --- | --- | --- |');
       model.flows.forEach(function (f) {
-        L.push('| ' + md(TM.label(f)) + ' | ' + md(TM.label(TM.nodeById(model, f.from))) + ' | ' +
+        L.push('| ' + a.attack.flowId[f.id] + ' | ' + md(TM.label(f)) +
+          (TM.genericFlowReasons(f).length ? ' (**generic:** ' + md(TM.genericFlowReasons(f).join(', ')) + ')' : '') + ' | ' + md(TM.label(TM.nodeById(model, f.from))) + ' | ' +
           md(TM.label(TM.nodeById(model, f.to))) + (f.bidirectional ? ' (bi)' : '') + ' | ' +
           md(plain(f.props.protocol)) + ' | ' + md(plain(f.props.encryptionInTransit)) + ' | ' +
-          md(TM.boundariesCrossed(model, f).map(TM.label).join(', ') || 'no') + ' |');
+          md(TM.boundariesCrossed(model, f).map(function (b) {
+            return a.attack.boundaryId[b.id] + ' ' + TM.label(b);
+          }).join(', ') || 'no') + ' |');
       });
       L.push('');
     }
+    L.push('### 2.4 Attack surface and entry points');
+    L.push('');
+    L.push(a.attack.actors.length
+      ? 'An attack starts at: **' + a.attack.actors.join(', ') + '**.'
+      : '**No threat actor is drawn**, so the diagram does not show where an attack starts.');
+    L.push('');
+    if (a.attack.entries.length) {
+      L.push('| Entry | Surface | Data flow | From -> to | Crosses | Why it is an entry point | Worst threats | All |');
+      L.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
+      a.attack.entries.forEach(function (e) {
+        L.push('| ' + e.id + ' | ' + (e.surface === 'external' ? 'External' : 'Internal') + ' | ' + e.df + ' ' + md(e.label) +
+          ' | ' + md(e.from) + (e.bidirectional ? ' <-> ' : ' -> ') + md(e.to) + ' | ' + (e.boundaries.join(', ') || '—') +
+          ' | ' + md(e.reason) + ' | ' + e.top.map(function (t) { return t.ref + ' ' + md(t.title); }).join('; ') +
+          ' | ' + e.total + ' |');
+      });
+    } else {
+      L.push('No entry point was found.');
+    }
+    L.push('');
+    L.push('### 2.5 Assets and why they matter');
+    L.push('');
+    if (a.assets.length) {
+      L.push(ASSET_NOTE);
+      L.push('');
+      L.push('| Asset | Type | Marked | Security relevance | Worst threats | Threats | Open |');
+      L.push('| --- | --- | --- | --- | --- | --- | --- |');
+      a.assets.forEach(function (r) {
+        L.push('| ' + (r.ref ? r.ref + ' ' : '') + md(r.label) + ' | ' + typeLabel(r.type) + ' | ' + (r.marked ? 'yes' : '') +
+          ' | ' + (focusText(r) || 'not stated') + ' | ' +
+          (r.top.map(function (t) { return t.ref + ' ' + md(t.title); }).join('; ') || 'none raised') +
+          ' | ' + r.total + ' | ' + r.open + ' |');
+      });
+    } else {
+      L.push('Nothing is marked as an asset or flagged as security-relevant.');
+    }
+    L.push('');
 
     L.push('## 3. STRIDE coverage matrix');
     L.push('');
@@ -1123,7 +1239,7 @@ window.TM = window.TM || {};
             L.push('');
           }
           if (f.via) { L.push('Via data flow: ' + f.via); L.push(''); }
-          if (f.crossings && f.crossings.length) { L.push('Crosses: ' + f.crossings.join(', ')); L.push(''); }
+          if (pathText(f)) { L.push('Path: ' + pathText(f)); L.push(''); }
           if (f.existingControls) { L.push('**Controls already in place:** ' + f.existingControls); L.push(''); }
           L.push('**Recommended mitigations:**');
           f.mitigations.forEach(function (m) { L.push('- ' + m); });
@@ -1431,8 +1547,10 @@ window.TM = window.TM || {};
       'Crosses boundary', 'Via flow', 'Existing controls', 'Recommended mitigations',
       'FDA security objective', 'FDA control category', 'Lifecycle stage', 'Multi-patient harm',
       'Security use cases', 'Decision', 'Implemented control', 'Residual risk', 'Rationale',
-      'Verification evidence', 'Rule id'];
+      'Verification evidence', 'Data flow', 'Entry point', 'Attack surface', 'Trust boundaries crossed (IDs)', 'Marked as asset', 'Security relevance', 'Rule id'];
     var rows = [head];
+    var assetOf = {};
+    a.assets.forEach(function (r) { assetOf[r.id] = r; });
     a.findings.forEach(function (f) {
       rows.push([
         f.ref, f.elementLabel, typeLabel(f.elementType), f.category, TM.STRIDE[f.category].name,
@@ -1453,6 +1571,10 @@ window.TM = window.TM || {};
         f.residual.status, f.treatment ? f.treatment.control : '',
         f.treatment ? residualText(f) : String(f.severity.label).toUpperCase(),
         f.treatment ? f.treatment.rationale : '', f.treatment ? f.treatment.evidence : '',
+        f.path.flow, f.path.entry || (f.path.reachedVia || []).join('; '), f.path.surface || '',
+        f.path.boundaries.join('; '),
+        assetOf[f.elementId] && assetOf[f.elementId].marked ? 'Yes' : 'No',
+        assetOf[f.elementId] ? focusText(assetOf[f.elementId]) : '',
         f.ruleId
       ]);
     });
