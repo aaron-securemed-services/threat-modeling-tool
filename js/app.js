@@ -123,6 +123,8 @@
     if (tool === 'select') { b.hidden = true; return; }
     if (tool === 'flow') {
       b.textContent = 'Data flow: click the source element, then the destination. Esc to cancel.';
+    } else if (tool === 'actor') {
+      b.textContent = 'Click outside the customer network to place a threat actor, then draw data flows from it to what it can reach. Esc to cancel.';
     } else {
       b.textContent = 'Click on the canvas to place ' + TM.TYPES[tool].article + ' ' + TM.TYPES[tool].label.toLowerCase() + '. Esc to cancel.';
     }
@@ -157,6 +159,7 @@
     $('chkGrid').addEventListener('change', function (e) { state.diagram.setOption('showGrid', e.target.checked); });
     $('chkSnap').addEventListener('change', function (e) { state.diagram.snap = e.target.checked; });
     $('chkLegend').addEventListener('change', function (e) { state.diagram.setOption('showLegend', e.target.checked); });
+    $('chkThreats').addEventListener('change', function (e) { state.diagram.setOption('showThreats', e.target.checked); });
   }
 
   /* ---------------------------------------------------------------------
@@ -255,6 +258,8 @@
       status('Exported SVG.');
     });
 
+    $('btnExportPdf').addEventListener('click', printDiagram);
+
     $('btnReport').addEventListener('click', function () { openReport(); });
     $('btnHelp').addEventListener('click', openHelp);
     $('btnScoring').addEventListener('click', openScoring);
@@ -329,7 +334,7 @@
         Array.prototype.forEach.call(document.querySelectorAll('.modal'), function (m) { m.hidden = true; });
       }
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
-      var map = { v: 'select', e: 'entity', p: 'process', d: 'datastore', f: 'flow', b: 'boundary', a: 'asset' };
+      var map = { v: 'select', e: 'entity', p: 'process', d: 'datastore', f: 'flow', b: 'boundary', a: 'asset', t: 'actor' };
       var tool = map[e.key.toLowerCase()];
       if (tool) {
         if (tool !== 'select') checkpoint();
@@ -950,6 +955,42 @@
     status(analysis.stats.total + ' ' + (analysis.stats.total === 1 ? 'threat' : 'threats') + ' identified.');
   }
 
+  /**
+   * Print the diagram on its own, scaled to fill one landscape page. The
+   * browser's print dialog does the rest: "Save as PDF" gives a standalone
+   * file. The page rule is added only for this print, so the report still
+   * prints in whatever orientation the user picks.
+   */
+  function printDiagram() {
+    if (!state.model.nodes.length) { status('Nothing to print yet: the diagram is empty.'); return; }
+    var holder = $('printDiagram');
+    var img = document.createElement('img');
+    img.alt = 'Data flow diagram';
+    var page = document.createElement('style');
+    page.textContent = '@page { size: landscape; margin: 10mm; }';
+    function cleanup() {
+      document.body.classList.remove('print-diagram');
+      holder.hidden = true;
+      holder.innerHTML = '';
+      if (page.parentNode) page.parentNode.removeChild(page);
+      window.removeEventListener('afterprint', cleanup);
+    }
+    img.onload = function () {
+      document.head.appendChild(page);
+      document.body.classList.add('print-diagram');
+      holder.hidden = false;
+      window.addEventListener('afterprint', cleanup);
+      window.print();
+    };
+    img.onerror = function () { cleanup(); alert('The diagram could not be prepared for printing.'); };
+    holder.innerHTML = '';
+    holder.appendChild(img);
+    img.src = 'data:image/svg+xml;charset=utf-8,' +
+      encodeURIComponent(state.diagram.exportSVGString({ legend: $('chkLegend').checked }));
+    status('Opening the print dialog — choose "Save as PDF" for a standalone file.');
+  }
+  TM.printDiagram = printDiagram;
+
   /** The diagram as a standalone SVG for the report, or '' when there is nothing drawn. */
   function diagramForReport() {
     if (!state.model.nodes.length) return '';
@@ -1224,7 +1265,27 @@
       'delete), or right-click empty canvas to add an element there. Delete also works from the ' +
       '<b>Delete selected</b> button and the <kbd>Del</kbd> key.</li>',
       '<li>Any element can be flagged as an <b>asset</b> in the properties panel — it gets the ▲ marker.</li>',
-      '<li>A flow drawn between elements that sit in different trust boundaries is drawn dashed and analysed more strictly.</li>',
+      '<li>A flow between elements that sit in different trust boundaries is analysed more strictly.</li>',
+      '</ul>',
+      '<h3>1a. Make the attack surface obvious</h3>',
+      '<p>The notation is <b>DFD3</b>: every line is solid except a trust boundary, every element is labelled, and ' +
+      'colour only repeats what the diagram also says in words.</p>',
+      '<ul>',
+      '<li><b>Trust boundaries</b> are numbered <b>TB-n</b>. Set each one\'s <b>trust zone</b> — untrusted customer ' +
+      'network, external manufacturer-managed infrastructure, or trusted device internals — and it is printed in the label.</li>',
+      '<li><b>Data flows</b> are numbered <b>DF-n</b> and labelled with their protocol and what they carry. A flow with no ' +
+      'name, no protocol or nothing said about what it carries is flagged as <em>generic</em>.</li>',
+      '<li><b>Show where the attacker starts.</b> Place a <b>Threat actor</b> (<kbd>T</kbd>) outside the customer ' +
+      'network and draw flows from it to what it can reach: DNS, DHCP, NTP, a report server.</li>',
+      '<li><b>Attack entry points</b> are found for you and numbered <b>E-n</b>. Orange with a square <b>EXT</b> badge is ' +
+      'the external attack surface: it starts at a threat actor, an untrusted actor, or an untrusted or external zone. ' +
+      'Purple with a round <b>INT</b> badge is the internal one: a boundary between parts of the system, or a service, ' +
+      'debug or dormant interface.</li>',
+      '<li>Each entry point carries the IDs of its two worst threats; the report lists the rest. Turn them off with ' +
+      '<b>Threat IDs on entry points</b>.</li>',
+      '<li><b>Security-relevant assets</b> get an <b>UPDATE</b>, <b>INTEGRITY</b> or <b>SAFETY COMMS</b> chip. Paths ' +
+      'that carry code or have a control, alarm or safety-stop function get theirs automatically; tick the rest under ' +
+      '<em>Security-relevant asset</em>.</li>',
       '</ul>',
       '<h3>2. Annotate</h3>',
       '<p>Select an element and fill in the title, description and the security categories on the right. ' +
@@ -1309,11 +1370,12 @@
       'you turn that off under <b>Scoring…</b>. Vectors and scores are saved with the model and appear in every ' +
       'export.</p>',
       '<h3>4. Export the picture</h3>',
-      '<p><b>Export PNG</b> or <b>Export SVG</b> writes the diagram, its title and the legend to an image file. ' +
-      'The grid and selection handles are never included.</p>',
+      '<p><b>Export PNG</b> or <b>Export SVG</b> writes the diagram, its title and the legend to a standalone image ' +
+      'file. <b>Diagram PDF</b> opens the print dialog with the diagram alone, fitted to one landscape page — choose ' +
+      '"Save as PDF". The grid and selection handles are never included.</p>',
       '<h3>Keyboard</h3>',
       '<p><kbd>V</kbd> select · <kbd>E</kbd> entity · <kbd>P</kbd> process · <kbd>D</kbd> data store · ' +
-      '<kbd>F</kbd> flow · <kbd>B</kbd> boundary · <kbd>A</kbd> asset · <kbd>Del</kbd> delete · ' +
+      '<kbd>F</kbd> flow · <kbd>B</kbd> boundary · <kbd>A</kbd> asset · <kbd>T</kbd> threat actor · <kbd>Del</kbd> delete · ' +
       '<kbd>Esc</kbd> cancel · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Ctrl</kbd>+<kbd>Y</kbd> redo · ' +
       '<kbd>Ctrl</kbd>+<kbd>S</kbd> save · arrows nudge, <kbd>Shift</kbd>+arrows nudge by grid.</p>',
       '<h3>Saving</h3>',

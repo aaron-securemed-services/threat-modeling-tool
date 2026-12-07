@@ -21,7 +21,7 @@ window.TM = window.TM || {};
       label: 'Entity',
       article: 'an',
       shape: 'Sharp-cornered rectangle',
-      legend: 'People, systems or components within the architectural system interface diagram.',
+      legend: 'Anything outside your control: people, and systems run by someone else. A threat actor is an entity too.',
       defaultSize: { w: 160, h: 70 },
       defaultTitle: 'New entity'
     },
@@ -29,8 +29,8 @@ window.TM = window.TM || {};
       key: 'process',
       label: 'Process',
       article: 'a',
-      shape: 'Circle or oval',
-      legend: 'Any running code: compiled programs, scripts, shell commands, SQL, stored procedures, etc.',
+      shape: 'Rounded rectangle',
+      legend: 'Any running code under your control: compiled programs, scripts, shell commands, SQL, stored procedures, etc.',
       defaultSize: { w: 170, h: 90 },
       defaultTitle: 'New process'
     },
@@ -38,7 +38,7 @@ window.TM = window.TM || {};
       key: 'datastore',
       label: 'Data store',
       article: 'a',
-      shape: 'Open-ended rectangle with solid lines top and bottom',
+      shape: 'Drum',
       legend: 'A data storage location: files, databases, shared memory, cloud storage, cookies, etc.',
       defaultSize: { w: 170, h: 72 },
       defaultTitle: 'New data store'
@@ -47,7 +47,7 @@ window.TM = window.TM || {};
       key: 'boundary',
       label: 'Trust boundary',
       article: 'a',
-      shape: 'Rectangle with red dashed outline',
+      shape: 'Closed box with a dashed outline, labelled with its ID and trust zone',
       legend: 'A boundary of trust between different elements of the diagram.',
       defaultSize: { w: 380, h: 260 },
       defaultTitle: 'New trust boundary'
@@ -66,7 +66,7 @@ window.TM = window.TM || {};
       label: 'Data flow',
       article: 'a',
       shape: 'Line with arrows',
-      legend: 'Interactions between processes and data movement between entities. Arrows show direction.',
+      legend: 'Every way processes talk to data stores, entities or each other. A solid arrow, labelled with its ID, protocol and what it carries.',
       defaultTitle: 'New data flow'
     }
   };
@@ -244,6 +244,23 @@ window.TM = window.TM || {};
     return !(model && model.meta && model.meta.networkAssumption === TM.NETWORK_TRUSTED);
   };
 
+  /* Where an attack starts: an entity of this kind is drawn as a threat actor. */
+  TM.THREAT_ACTOR = 'Threat actor (where an attack starts)';
+
+  /* Trust zones a boundary can enclose, least trusted first. */
+  TM.ZONE_UNTRUSTED = 'Untrusted — customer or public network';
+  TM.ZONE_EXTERNAL = 'External — manufacturer-managed infrastructure';
+  TM.ZONE_TRUSTED = 'Trusted — device internal components';
+  TM.ZONES = [
+    { value: TM.ZONE_UNTRUSTED, short: 'Untrusted', rank: 0 },
+    { value: TM.ZONE_EXTERNAL, short: 'External', rank: 1 },
+    { value: TM.ZONE_TRUSTED, short: 'Trusted', rank: 2 }
+  ];
+  TM.zone = function (value) {
+    for (var i = 0; i < TM.ZONES.length; i++) if (TM.ZONES[i].value === value) return TM.ZONES[i];
+    return null;
+  };
+
   /* The scale-of-compromise answers (section V.B.2(b)). */
   TM.SCOPE_SINGLE = 'Single device / single patient';
   TM.SCOPE_MULTI = 'Multiple devices or patients at once';
@@ -334,8 +351,8 @@ window.TM = window.TM || {};
       key: 'entityKind',
       label: 'Entity kind',
       group: 'Classification',
-      help: 'What sort of actor this is.',
-      options: [UNSET, 'Human user', 'Privileged user / administrator', 'External system', 'Third-party service', 'Device / sensor', 'Internal component', 'Other medical device / accessory', 'Healthcare infrastructure (EHR, PACS, network)', 'General-purpose computing platform', 'Manufacturer infrastructure (update / cloud server)'],
+      help: 'What sort of actor this is. Pick "Threat actor" to show where an attack starts.',
+      options: [UNSET, 'Human user', 'Privileged user / administrator', 'External system', 'Third-party service', 'Device / sensor', 'Internal component', 'Other medical device / accessory', 'Healthcare infrastructure (EHR, PACS, network)', 'General-purpose computing platform', 'Manufacturer infrastructure (update / cloud server)', 'Network infrastructure service (DNS, DHCP, NTP…)', TM.THREAT_ACTOR],
       appliesTo: ['entity']
     },
     {
@@ -550,6 +567,15 @@ window.TM = window.TM || {};
       appliesTo: ['boundary']
     },
 
+    {
+      key: 'trustZone',
+      label: 'Trust zone',
+      group: 'Classification',
+      help: 'How far what is inside this boundary is trusted. Printed in the boundary label, and used to tell the external attack surface from the internal one.',
+      options: [UNSET, TM.ZONE_UNTRUSTED, TM.ZONE_EXTERNAL, TM.ZONE_TRUSTED],
+      appliesTo: ['boundary']
+    },
+
     /* ---- controls shared by process / datastore / flow / entity ---- */
     {
       key: 'authentication',
@@ -574,6 +600,22 @@ window.TM = window.TM || {};
       help: 'Evidence available after the fact. Drives the Repudiation analysis.',
       options: [UNSET, 'None', 'Errors only', 'Security events logged', 'Full audit trail, tamper-evident'],
       appliesTo: ['entity', 'process', 'datastore', 'flow']
+    },
+
+    /* ---- security-relevant assets ---- */
+    {
+      key: 'assetFocus',
+      label: 'Security-relevant asset',
+      group: 'Architecture views',
+      type: 'multi',
+      optional: true,
+      help: 'Why this element deserves a reviewer\'s eye. It is highlighted on the diagram. Paths that carry code, and paths with a control, alarm or safety-stop function, are highlighted without being ticked.',
+      options: [
+        { value: 'updateability', label: 'Updateability', help: 'Part of how software, firmware or configuration reaches the device.' },
+        { value: 'integrity', label: 'Integrity', help: 'Its value depends on not being altered: limits, configuration, keys, the software itself.' },
+        { value: 'safetyComms', label: 'Safety-critical communication', help: 'Carries commands, alarms or readings a patient depends on.' }
+      ],
+      appliesTo: ['entity', 'process', 'datastore', 'flow', 'asset']
     },
 
     /* ---- architecture views ---- */
@@ -742,6 +784,119 @@ window.TM = window.TM || {};
       if (inA !== inB) crossed.push(n);
     });
     return crossed;
+  };
+
+  /* ---------------------------------------------------------------------
+   * Identifiers, attack surface and entry points
+   *
+   * Every trust boundary is TB-n and every data flow DF-n, in the order they
+   * were drawn, so a reviewer can say "crosses TB-1 via E3" and be understood.
+   * An entry point (E-n) is a data flow an attacker can use to get further
+   * in. It belongs to the external attack surface when it starts outside the
+   * system - at a threat actor, an untrusted actor, or in an untrusted or
+   * manufacturer-managed zone - and to the internal one when it crosses a
+   * boundary between parts of the system, or is a service, debug or dormant
+   * interface.
+   * ------------------------------------------------------------------- */
+  TM.isThreatActor = function (el) {
+    return !!el && el.type === 'entity' && !!el.props && el.props.entityKind === TM.THREAT_ACTOR;
+  };
+
+  /** The trust zone a node sits in: that of the smallest zoned boundary around it. */
+  TM.zoneOf = function (model, node) {
+    var around = TM.boundariesContaining(model, node).filter(function (b) {
+      return !!TM.zone(b.props && b.props.trustZone);
+    }).sort(function (a, b) { return a.w * a.h - b.w * b.h; });
+    return around.length ? TM.zone(around[0].props.trustZone) : null;
+  };
+
+  /** Why a data flow is too vague to analyse, as a list of reasons (empty when it is specific). */
+  TM.genericFlowReasons = function (flow) {
+    var p = flow.props || {};
+    var why = [];
+    var title = (flow.title || '').trim();
+    if (!title || title === TM.TYPES.flow.defaultTitle) why.push('no name');
+    if (TM.isUnset(p.protocol)) why.push('no protocol');
+    else if (p.protocol === 'Other' && !String(p.protocolDetail || '').trim()) why.push('protocol is "Other" with no detail');
+    if (!Array.isArray(p.carries) || !p.carries.length) why.push('nothing said about what it carries');
+    return why;
+  };
+
+  /** Why an element is a security-relevant asset: ticked reasons plus the ones the model implies. */
+  TM.assetFocusOf = function (el) {
+    var p = (el && el.props) || {};
+    var out = Array.isArray(p.assetFocus) ? p.assetFocus.slice() : [];
+    function add(k) { if (out.indexOf(k) === -1) out.push(k); }
+    if (el && el.type === 'flow') {
+      if (Array.isArray(p.carries) && p.carries.indexOf('code') !== -1) add('updateability');
+      var fns = TM.safetyFunctionsOf(el);
+      if (fns.indexOf('control') !== -1 || fns.indexOf('alarm') !== -1 || fns.indexOf('safetyStop') !== -1) add('safetyComms');
+    }
+    return ['updateability', 'integrity', 'safetyComms'].filter(function (k) { return out.indexOf(k) !== -1; });
+  };
+
+  /**
+   * IDs and attack surface for a model.
+   * @returns {{boundaryId: Object, flowId: Object, flows: Object, entries: Array, actors: Array}}
+   */
+  TM.attackSurface = function (model) {
+    var boundaryId = {}, flowId = {}, flows = {}, entries = [];
+    var nb = 0;
+    model.nodes.forEach(function (n) {
+      if (n.type === 'boundary') { nb += 1; boundaryId[n.id] = 'TB-' + nb; }
+    });
+    var perimeter = ['Internet / DMZ perimeter', 'Third-party or vendor', 'Tenant / customer'];
+
+    model.flows.forEach(function (f, i) {
+      flowId[f.id] = 'DF-' + (i + 1);
+      var from = TM.nodeById(model, f.from), to = TM.nodeById(model, f.to);
+      var info = { id: flowId[f.id], entry: null, surface: null, boundaries: [], reason: '' };
+      flows[f.id] = info;
+      if (!from || !to) return;
+      var crossed = TM.boundariesCrossed(model, f);
+      info.boundaries = crossed.map(function (b) { return boundaryId[b.id]; });
+      var p = f.props || {};
+      var zFrom = TM.zoneOf(model, from), zTo = TM.zoneOf(model, to);
+      var hostileSource = TM.isThreatActor(from) ||
+        (from.type === 'entity' && from.props && from.props.trustLevel === 'Untrusted (anonymous)');
+      var hostileBack = f.bidirectional && (TM.isThreatActor(to) ||
+        (to.type === 'entity' && to.props && to.props.trustLevel === 'Untrusted (anonymous)'));
+
+      if (hostileSource || hostileBack) {
+        info.surface = 'external';
+        info.reason = 'starts at ' + (TM.isThreatActor(hostileSource ? from : to) ? 'a threat actor' : 'an untrusted actor');
+      } else if (crossed.length) {
+        /* A flow that only leaves a more trusted zone is not a way in. */
+        var outbound = !f.bidirectional && zFrom && zTo && zFrom.rank === 2 && zTo.rank < 2;
+        if (!outbound) {
+          var outside = f.bidirectional && zTo && (!zFrom || zTo.rank < zFrom.rank) ? zTo : zFrom;
+          var zoned = zFrom || zTo;
+          if (outside && outside.rank < 2 && (!zFrom || !zTo || zFrom.rank !== zTo.rank)) {
+            info.surface = 'external';
+            info.reason = 'enters from the ' + outside.short.toLowerCase() + ' zone';
+          } else if (!zoned && crossed.some(function (b) { return perimeter.indexOf(b.props && b.props.boundaryKind) !== -1; })) {
+            info.surface = 'external';
+            info.reason = 'crosses an external boundary';
+          } else {
+            info.surface = 'internal';
+            info.reason = 'crosses a boundary inside the system';
+          }
+        }
+      }
+      if (!info.surface && ['Service / maintenance only', 'Debug / test interface', 'Built in but unused / dormant'].indexOf(p.interfaceState) !== -1) {
+        info.surface = 'internal';
+        info.reason = 'is a ' + String(p.interfaceState).toLowerCase().replace(' only', '') + ' interface';
+      }
+      if (info.surface) {
+        info.entry = 'E' + (entries.length + 1);
+        entries.push({ id: info.entry, flow: f, df: info.id, surface: info.surface, reason: info.reason, boundaries: info.boundaries });
+      }
+    });
+
+    return {
+      boundaryId: boundaryId, flowId: flowId, flows: flows, entries: entries,
+      actors: model.nodes.filter(TM.isThreatActor)
+    };
   };
 
   /** Flows touching a node, in either direction. */

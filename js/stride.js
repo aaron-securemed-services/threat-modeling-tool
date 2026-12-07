@@ -1367,7 +1367,7 @@ window.TM = window.TM || {};
 
       /* Coverage gaps: categories the modeller has not answered. */
       var unanswered = TM.fieldsFor(el.type).filter(function (f) {
-        return f.type !== 'text' && TM.isUnset(val(el, f.key));
+        return f.type !== 'text' && !f.optional && TM.isUnset(val(el, f.key));
       }).map(function (f) { return f.label; });
       if (unanswered.length) {
         gaps.push({
@@ -1454,8 +1454,47 @@ window.TM = window.TM || {};
       }
     });
 
+    /* -------------------------------------------------------------------
+     * Where each threat sits on the diagram: the data flow it travels, the
+     * trust boundaries that flow crosses, and the entry point it comes in by.
+     * ----------------------------------------------------------------- */
+    var surface = TM.attackSurface(model);
+    findings.forEach(function (f) {
+      var flowId = f.elementType === 'flow' ? f.elementId
+        : (f.ruleId.indexOf(':') !== -1 ? f.ruleId.split(':').slice(1).join(':') : null);
+      var info = flowId && surface.flows[flowId];
+      if (info) {
+        f.path = { flow: info.id, entry: info.entry, surface: info.surface, boundaries: info.boundaries.slice() };
+      } else {
+        /* A threat on an element is reached through the entry points that lead into it. */
+        var via = surface.entries.filter(function (e) {
+          return e.flow.to === f.elementId || (e.flow.bidirectional && e.flow.from === f.elementId);
+        });
+        f.path = { flow: '', entry: '', surface: '', boundaries: [], reachedVia: via.map(function (e) { return e.id; }) };
+      }
+    });
+
     /* Model-level observations. */
     var notes = [];
+    if (TM.assumesHostileNetwork(model) && model.nodes.length && !surface.actors.length) {
+      notes.push('The network is assumed hostile, but the diagram does not show where an attacker starts. Add a threat ' +
+        'actor outside the customer network and connect it to what it can reach - DNS, DHCP, NTP, a report server - ' +
+        'so the attack paths are drawn rather than implied.');
+    }
+    var generic = model.flows.filter(function (f) { return TM.genericFlowReasons(f).length; });
+    if (generic.length) {
+      notes.push(generic.length + (generic.length === 1 ? ' data flow is' : ' data flows are') +
+        ' generic: ' + generic.map(function (f) {
+          return surface.flowId[f.id] + ' ' + TM.label(f) + ' (' + TM.genericFlowReasons(f).join(', ') + ')';
+        }).join('; ') + '. A flow needs a name, a protocol and what it carries before it can be reviewed.');
+    }
+    var unzoned = model.nodes.filter(function (n) { return n.type === 'boundary' && !TM.zone(n.props && n.props.trustZone); });
+    if (unzoned.length) {
+      notes.push('No trust zone is set for ' + unzoned.map(function (b) {
+        return surface.boundaryId[b.id] + ' ' + TM.label(b);
+      }).join(', ') + '. Say whether each boundary encloses an untrusted network, manufacturer-managed infrastructure ' +
+        'or trusted device internals.');
+    }
     if (!TM.assumesHostileNetwork(model)) {
       notes.push('This model assumes internal networks are trusted, so elements on them are analysed as unexposed. ' +
         'FDA recommends the opposite assumption - that an adversary controls the network and can alter, drop and ' +
@@ -1599,9 +1638,49 @@ window.TM = window.TM || {};
       findings: findings, gaps: gaps, notes: notes, coverage: coverage,
       stats: stats, profile: profile,
       safetyTrace: safetyTrace, safetyGaps: safetyGaps,
+      attack: attackSummary(model, surface, findings),
       fda: fdaSummary(model, elements, findings, profile, safetyGaps)
     };
   };
+
+  /* ---------------------------------------------------------------------
+   * Attack surface: the entry points, which surface each belongs to, what
+   * it crosses, and the threats that matter most on it.
+   * ------------------------------------------------------------------- */
+  function attackSummary(model, surface, findings) {
+    function onFlow(flowId) {
+      return findings.filter(function (f) {
+        return (f.elementType === 'flow' && f.elementId === flowId) ||
+          f.ruleId.split(':').slice(1).join(':') === flowId;
+      });
+    }
+    var byFlow = {};
+    model.flows.forEach(function (f) {
+      var list = onFlow(f.id);   /* findings are already sorted worst first */
+      byFlow[f.id] = {
+        id: surface.flowId[f.id],
+        total: list.length,
+        top: list.slice(0, 2).map(function (x) {
+          return { ref: x.ref, title: x.title, label: x.severity.label, color: x.severity.color };
+        })
+      };
+    });
+    return {
+      boundaryId: surface.boundaryId,
+      flowId: surface.flowId,
+      byFlow: byFlow,
+      actors: surface.actors.map(function (n) { return TM.label(n); }),
+      entries: surface.entries.map(function (e) {
+        var from = TM.nodeById(model, e.flow.from), to = TM.nodeById(model, e.flow.to);
+        return {
+          id: e.id, df: e.df, flowId: e.flow.id, label: TM.label(e.flow),
+          from: TM.label(from), to: TM.label(to), bidirectional: !!e.flow.bidirectional,
+          surface: e.surface, reason: e.reason, boundaries: e.boundaries,
+          total: byFlow[e.flow.id].total, top: byFlow[e.flow.id].top
+        };
+      })
+    };
+  }
 
   /* ---------------------------------------------------------------------
    * FDA premarket alignment

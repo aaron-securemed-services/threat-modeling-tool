@@ -36,7 +36,8 @@
       "isAsset": false,
       "existingControls": "",
       "props": {
-        "boundaryKind": "Internet / DMZ perimeter"
+        "boundaryKind": "Internet / DMZ perimeter",
+        "trustZone": "Untrusted — customer or public network"
       }
     },
     {
@@ -51,7 +52,8 @@
       "isAsset": false,
       "existingControls": "",
       "props": {
-        "boundaryKind": "Physical / facility"
+        "boundaryKind": "Physical / facility",
+        "trustZone": "Trusted — device internal components"
       }
     },
     {
@@ -66,7 +68,8 @@
       "isAsset": false,
       "existingControls": "",
       "props": {
-        "boundaryKind": "Privilege level"
+        "boundaryKind": "Privilege level",
+        "trustZone": "Trusted — device internal components"
       }
     },
     {
@@ -81,7 +84,7 @@
       "isAsset": false,
       "existingControls": "",
       "props": {
-        "entityKind": "External system",
+        "entityKind": "Threat actor (where an attack starts)",
         "trustLevel": "Untrusted (anonymous)",
         "authentication": "None / anonymous",
         "logging": "None",
@@ -409,7 +412,10 @@
         "criticality": "High",
         "owner": "Firmware team",
         "harmScope": "Single device / single patient",
-        "useCases": "Device administration"
+        "useCases": "Device administration",
+        "assetFocus": [
+          "integrity"
+        ]
       }
     },
     {
@@ -443,7 +449,10 @@
         "safetyFileRef": "SEC-HAZ-001, RC-011",
         "safetyNotes": "The reading and alarm state a clinician or automated-delivery loop consumes. If it can be written with no integrity control, a fabricated 'in range' value hides a real low.",
         "harmScope": "Single device / single patient",
-        "useCases": "Glucose monitoring, Alarming"
+        "useCases": "Glucose monitoring, Alarming",
+        "assetFocus": [
+          "safetyComms"
+        ]
       }
     },
     {
@@ -469,7 +478,11 @@
         "criticality": "High",
         "owner": "Platform team",
         "harmScope": "Single device / single patient",
-        "useCases": "Device administration, Software update"
+        "useCases": "Device administration, Software update",
+        "assetFocus": [
+          "integrity",
+          "updateability"
+        ]
       }
     },
     {
@@ -545,7 +558,10 @@
         "safetyFileRef": "SEC-HAZ-001, RC-012",
         "safetyNotes": "If a real hypoglycaemia alarm is suppressed (by a forged reading or a frozen display), the last warning before harm is gone.",
         "harmScope": "Single device / single patient",
-        "useCases": "Alarming"
+        "useCases": "Alarming",
+        "assetFocus": [
+          "safetyComms"
+        ]
       }
     },
     {
@@ -565,7 +581,10 @@
         "criticality": "High",
         "owner": "Platform team",
         "harmScope": "Multiple devices or patients at once",
-        "useCases": "Device administration"
+        "useCases": "Device administration",
+        "assetFocus": [
+          "integrity"
+        ]
       }
     },
     {
@@ -580,7 +599,8 @@
       "isAsset": false,
       "existingControls": "",
       "props": {
-        "boundaryKind": "Physical / facility"
+        "boundaryKind": "Physical / facility",
+        "trustZone": "Untrusted — customer or public network"
       }
     },
     {
@@ -595,7 +615,7 @@
       "isAsset": false,
       "existingControls": "",
       "props": {
-        "entityKind": "Human user",
+        "entityKind": "Threat actor (where an attack starts)",
         "trustLevel": "Untrusted (anonymous)",
         "authentication": "None / anonymous",
         "logging": "None",

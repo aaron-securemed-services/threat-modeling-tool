@@ -500,6 +500,81 @@
       criticality: 'Critical (safety / life)'
     });
 
+    /* ---- layout --------------------------------------------------------
+     * The elements above are placed on the original compact grid. Flows now
+     * carry an ID, a protocol line and threat IDs, so the three zones are
+     * moved apart to give those labels room.
+     * ----------------------------------------------------------------- */
+    m.nodes.forEach(function (n) {
+      if (n.type === 'boundary') return;
+      if (n.x >= 940) n.x += 520;
+      else if (n.x >= 500) n.x += 260;
+    });
+    m.nodes.forEach(function (n) {
+      if (n.title === 'Hospital network') { n.x = 740; n.w = 500; }
+      if (n.title === 'Vendor cloud') { n.x = 1460; }
+    });
+
+    /* ---- where an attack starts ----------------------------------------
+     * The network is assumed hostile, so the diagram shows the attacker and
+     * what they can reach from outside: the hospital's name, address and time
+     * services, the clinical Wi-Fi itself, and the vendor's public API.
+     * ----------------------------------------------------------------- */
+    var attacker = node('entity', 1250, -100, 190, 74, 'External threat actor',
+      'On the internet, or on the hospital network after an initial foothold.', {
+        entityKind: TM.THREAT_ACTOR,
+        trustLevel: 'Untrusted (anonymous)',
+        authentication: 'None / anonymous',
+        logging: 'None',
+        dataClassification: 'Public',
+        criticality: 'Low'
+      });
+
+    var netsvc = node('entity', 1040, 490, 170, 74, 'Hospital network services',
+      'DNS, DHCP and NTP that the gateway and pumps rely on.', {
+        safetyFunctions: ['careDelivery'],
+        harmSeverity: 'Serious — injury needing professional intervention',
+        safetyFileRef: 'HAZ-015',
+        safetyNotes: 'A pump given the wrong gateway address or the wrong time stops receiving orders and stamps its records wrongly.',
+        entityKind: 'Network infrastructure service (DNS, DHCP, NTP…)',
+        trustLevel: 'Semi-trusted (authenticated)',
+        authentication: 'None / anonymous',
+        logging: 'Errors only',
+        dataClassification: 'Internal',
+        criticality: 'High',
+        owner: 'Hospital IT'
+      });
+
+    var HOSTILE = {
+      encryptionInTransit: 'None (cleartext)', flowIntegrity: 'None', throttling: 'None',
+      authentication: 'None / anonymous', authorization: 'None', logging: 'None',
+      dataClassification: 'Internal', criticality: 'High'
+    };
+    function hostile(extra) {
+      var out = {};
+      Object.keys(HOSTILE).forEach(function (k) { out[k] = HOSTILE[k]; });
+      Object.keys(extra).forEach(function (k) { out[k] = extra[k]; });
+      return out;
+    }
+
+    flow(attacker, netsvc, 'Spoofed DNS, DHCP and NTP replies',
+      'Forged answers that redirect devices or skew their clocks.', hostile({ protocol: 'Other' }));
+    flow(netsvc, gateway, 'Name, address and time service',
+      'What the gateway believes about where things are and what time it is.', hostile({
+        safetyFunctions: ['careDelivery'],
+        harmSeverity: 'Serious — injury needing professional intervention',
+        safetyFileRef: 'HAZ-015',
+        protocol: 'Other'
+      }));
+    flow(attacker, gateway, 'Rogue device on the clinical Wi-Fi',
+      'Direct traffic to the gateway from a device the attacker controls.', hostile({ protocol: 'Other' }));
+    flow(attacker, cloud, 'Attacks on the fleet API',
+      'Credential stuffing and API abuse against the internet-facing service.', hostile({
+        protocol: 'HTTPS / TLS', encryptionInTransit: 'TLS (server authenticated)',
+        flowIntegrity: 'Transport (TLS) only', throttling: 'Timeouts only',
+        logging: 'Security events logged', dataClassification: 'Restricted (PII / PHI / PCI)'
+      }));
+
     /* ---- FDA premarket categories -------------------------------------
      * Scale of compromise and security use cases for every element; origin,
      * support, SBOM, update mechanism and keys for software; what each path
@@ -513,6 +588,27 @@
     var IN_USE = 'In use for the intended use';
 
     annotate(m, {
+      'Pump enclosure (device)': { trustZone: TM.ZONE_TRUSTED },
+      'Hospital network': { trustZone: TM.ZONE_UNTRUSTED },
+      'Vendor cloud': { trustZone: TM.ZONE_EXTERNAL },
+      'External threat actor': { harmScope: MANY },
+      'Hospital network services': { harmScope: MANY, useCases: 'Programming, Alarming, Software update' },
+      'Spoofed DNS, DHCP and NTP replies': {
+        harmScope: MANY, carries: ['data'], interfaceState: IN_USE, replayProtection: 'None',
+        protocolDetail: 'DNS udp/53, DHCP udp/67, NTP udp/123'
+      },
+      'Name, address and time service': {
+        harmScope: MANY, useCases: 'Programming, Alarming, Software update', carries: ['data'],
+        interfaceState: IN_USE, replayProtection: 'None', protocolDetail: 'DNS udp/53, DHCP udp/67, NTP udp/123'
+      },
+      'Rogue device on the clinical Wi-Fi': {
+        harmScope: MANY, carries: ['data', 'commands'], interfaceState: IN_USE, replayProtection: 'None',
+        protocolDetail: 'Any IP traffic on the clinical VLAN'
+      },
+      'Attacks on the fleet API': {
+        harmScope: MANY, carries: ['data', 'commands'], interfaceState: IN_USE,
+        replayProtection: 'Timestamp or sequence number', protocolDetail: 'TLS 1.2, tcp/443'
+      },
       'Pump controller': {
         harmScope: ONE, useCases: 'Programming, Delivering therapy, Software update',
         softwareOrigin: 'Mixed — includes third-party components', componentSupport: 'Actively maintained',
@@ -522,7 +618,8 @@
       'Dose limit interlock': {
         harmScope: ONE, useCases: 'Delivering therapy, Drug library update',
         softwareOrigin: 'Proprietary (manufacturer-developed)', componentSupport: 'Actively maintained',
-        sbomRef: FIRMWARE, updateMechanism: UNSIGNED, keyManagement: 'No keys or credentials held'
+        sbomRef: FIRMWARE, updateMechanism: UNSIGNED, keyManagement: 'No keys or credentials held',
+        assetFocus: ['integrity']
       },
       'Alarm manager': {
         harmScope: ONE, useCases: 'Alarming',
@@ -535,7 +632,8 @@
         softwareOrigin: 'Mixed — includes third-party components',
         componentSupport: 'No longer maintained (end of support)',
         updateMechanism: 'Signed updates, no rollback protection',
-        keyManagement: 'Unique per device, stored in software'
+        keyManagement: 'Unique per device, stored in software',
+        assetFocus: ['updateability']
       },
       /* A hospital system: the manufacturer cannot say how it is updated or
          keyed, and the report lists those as open questions. */
@@ -548,9 +646,10 @@
         harmScope: MANY, useCases: 'Software update, Drug library update, Telemetry',
         softwareOrigin: 'Mixed — includes third-party components', componentSupport: 'Actively maintained',
         sbomRef: 'SBOM-FLEET-12', updateMechanism: 'Signed updates with rollback protection',
-        keyManagement: 'Unique per device, stored in software'
+        keyManagement: 'Unique per device, stored in software',
+        assetFocus: ['updateability']
       },
-      'Drug library (on device)': { harmScope: ONE, useCases: 'Delivering therapy, Drug library update' },
+      'Drug library (on device)': { harmScope: ONE, useCases: 'Delivering therapy, Drug library update', assetFocus: ['integrity'] },
       'Telemetry & event store': { harmScope: MANY, useCases: 'Telemetry' },
       'Nurse (bedside)': { harmScope: ONE, useCases: 'Programming, Alarming' },
       'Biomed / service tech': { harmScope: MANY, useCases: 'Drug library update, Software update' },
@@ -708,7 +807,8 @@
         "isAsset": false,
         "existingControls": "",
         "props": {
-          "boundaryKind": "Internet / DMZ perimeter"
+          "boundaryKind": "Internet / DMZ perimeter",
+          "trustZone": "Untrusted — customer or public network"
         }
       },
       {
@@ -723,7 +823,8 @@
         "isAsset": false,
         "existingControls": "",
         "props": {
-          "boundaryKind": "Physical / facility"
+          "boundaryKind": "Physical / facility",
+          "trustZone": "Trusted — device internal components"
         }
       },
       {
@@ -738,7 +839,8 @@
         "isAsset": false,
         "existingControls": "",
         "props": {
-          "boundaryKind": "Privilege level"
+          "boundaryKind": "Privilege level",
+          "trustZone": "Trusted — device internal components"
         }
       },
       {
@@ -753,7 +855,7 @@
         "isAsset": false,
         "existingControls": "",
         "props": {
-          "entityKind": "External system",
+          "entityKind": "Threat actor (where an attack starts)",
           "trustLevel": "Untrusted (anonymous)",
           "authentication": "None / anonymous",
           "logging": "None",
@@ -1081,7 +1183,10 @@
           "criticality": "High",
           "owner": "Firmware team",
           "harmScope": "Single device / single patient",
-          "useCases": "Device administration"
+          "useCases": "Device administration",
+          "assetFocus": [
+            "integrity"
+          ]
         }
       },
       {
@@ -1115,7 +1220,10 @@
           "safetyFileRef": "SEC-HAZ-001, RC-011",
           "safetyNotes": "The reading and alarm state a clinician or automated-delivery loop consumes. If it can be written with no integrity control, a fabricated 'in range' value hides a real low.",
           "harmScope": "Single device / single patient",
-          "useCases": "Glucose monitoring, Alarming"
+          "useCases": "Glucose monitoring, Alarming",
+          "assetFocus": [
+            "safetyComms"
+          ]
         }
       },
       {
@@ -1141,7 +1249,11 @@
           "criticality": "High",
           "owner": "Platform team",
           "harmScope": "Single device / single patient",
-          "useCases": "Device administration, Software update"
+          "useCases": "Device administration, Software update",
+          "assetFocus": [
+            "integrity",
+            "updateability"
+          ]
         }
       },
       {
@@ -1217,7 +1329,10 @@
           "safetyFileRef": "SEC-HAZ-001, RC-012",
           "safetyNotes": "If a real hypoglycaemia alarm is suppressed (by a forged reading or a frozen display), the last warning before harm is gone.",
           "harmScope": "Single device / single patient",
-          "useCases": "Alarming"
+          "useCases": "Alarming",
+          "assetFocus": [
+            "safetyComms"
+          ]
         }
       },
       {
@@ -1237,7 +1352,10 @@
           "criticality": "High",
           "owner": "Platform team",
           "harmScope": "Multiple devices or patients at once",
-          "useCases": "Device administration"
+          "useCases": "Device administration",
+          "assetFocus": [
+            "integrity"
+          ]
         }
       },
       {
@@ -1252,7 +1370,8 @@
         "isAsset": false,
         "existingControls": "",
         "props": {
-          "boundaryKind": "Physical / facility"
+          "boundaryKind": "Physical / facility",
+          "trustZone": "Untrusted — customer or public network"
         }
       },
       {
@@ -1267,7 +1386,7 @@
         "isAsset": false,
         "existingControls": "",
         "props": {
-          "entityKind": "Human user",
+          "entityKind": "Threat actor (where an attack starts)",
           "trustLevel": "Untrusted (anonymous)",
           "authentication": "None / anonymous",
           "logging": "None",

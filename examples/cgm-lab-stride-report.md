@@ -1,6 +1,6 @@
 # CGM lab — GlucoSense CGM-3000 (worked example)
 
-STRIDE threat model report — generated 2026-11-16 23:50
+STRIDE threat model report — generated 2026-12-07 20:15
 
 - **System:** Continuous glucose monitoring appliance: a wearable BLE sensor, an MQTT telemetry backbone, an HL7 clinical interface, and a web + bedside-kiosk console, all on one Raspberry Pi with its USB ports, Bluetooth radio and touchscreen live at the bedside.
 - **Author:** SecureMED teaching example (CGM-LAB-INT)
@@ -52,12 +52,12 @@ STRIDE threat model report — generated 2026-11-16 23:50
 
 ### 2.1 Trust boundaries
 
-| Boundary | Kind | Description |
-| --- | --- | --- |
-| Untrusted lab network + BLE RF | Internet / DMZ perimeter | Any peer on the isolated lab LAN, and the radio space around the appliance. No control is applied here. |
-| GlucoSense CGM-3000 appliance (Raspberry Pi 5) | Physical / facility | The device under test. All lab services bind 0.0.0.0 with no host firewall, and its physical interfaces — USB ports, Bluetooth radio and touch panel — are live at the bedside. |
-| Host OS / root (SSH) | Privilege level | The Linux host the services run on. Root is the crown jewel (SEC-HAZ-009). |
-| Unattended bedside (physical access) | Physical / facility | The patient bay itself. Anyone who can walk up to the appliance can touch its screen, plug into its ports and stand inside Bluetooth range, usually unobserved. |
+| ID | Boundary | Trust zone | Kind | Description |
+| --- | --- | --- | --- | --- |
+| TB-1 | Untrusted lab network + BLE RF | Untrusted — customer or public network | Internet / DMZ perimeter | Any peer on the isolated lab LAN, and the radio space around the appliance. No control is applied here. |
+| TB-2 | GlucoSense CGM-3000 appliance (Raspberry Pi 5) | Trusted — device internal components | Physical / facility | The device under test. All lab services bind 0.0.0.0 with no host firewall, and its physical interfaces — USB ports, Bluetooth radio and touch panel — are live at the bedside. |
+| TB-3 | Host OS / root (SSH) | Trusted — device internal components | Privilege level | The Linux host the services run on. Root is the crown jewel (SEC-HAZ-009). |
+| TB-4 | Unattended bedside (physical access) | Untrusted — customer or public network | Physical / facility | The patient bay itself. Anyone who can walk up to the appliance can touch its screen, plug into its ports and stand inside Bluetooth range, usually unobserved. |
 
 ### 2.2 Elements
 
@@ -87,32 +87,54 @@ STRIDE threat model report — generated 2026-11-16 23:50
 
 ### 2.3 Data flows
 
-| Flow | Source | Destination | Protocol | Encryption | Crosses boundary |
-| --- | --- | --- | --- | --- | --- |
-| HTTP attack surface | Unauthenticated network client | Web admin console (Flask) (bi) | HTTP (cleartext) | None (cleartext) | Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5) |
-| Console session | Clinician / caregiver | Web admin console (Flask) (bi) | HTTP (cleartext) | None (cleartext) | Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5) |
-| Bedside interaction | Clinician / caregiver | Bedside kiosk (Chromium / matchbox on DSI panel) (bi) | HTTP (cleartext) | None (cleartext) | Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5) |
-| HL7 v2 query / result (MLLP) | Hospital LIS / EHR interface | HL7 MLLP listener (bi) | HL7 / DICOM / FHIR | None (cleartext) | Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5) |
-| Login query | Web admin console (Flask) | User store (cgm.db, SQLite) (bi) | SQL / database protocol | None (cleartext) | no |
-| Diagnostic export / config read | Web admin console (Flask) | Device config (cgm.conf) (bi) | Other | None (cleartext) | no |
-| Console telemetry | Web admin console (Flask) | MQTT broker (mosquitto) (bi) | MQTT | None (cleartext) | no |
-| Legitimate glucose publish | CGM sensor + BLE gateway | MQTT broker (mosquitto) | MQTT | None (cleartext) | no |
-| Retained telemetry | MQTT broker (mosquitto) | Glucose telemetry (MQTT glucose/#, retained) (bi) | MQTT | None (cleartext) | no |
-| Forged-reading injection | Unauthenticated network client | MQTT broker (mosquitto) (bi) | MQTT | None (cleartext) | Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5) |
-| Bedside display feed | MQTT broker (mosquitto) | Bedside kiosk (Chromium / matchbox on DSI panel) | MQTT | None (cleartext) | no |
-| BLE advertisement (RF) | BLE advertiser (runs as root) | Unauthenticated network client | Bluetooth / BLE | None (cleartext) | Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5) |
-| Rogue HL7 query | Unauthenticated network client | HL7 MLLP listener (bi) | HL7 / DICOM / FHIR | None (cleartext) | Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5) |
-| SSH foothold | Unauthenticated network client | Host shell (biomed via SSH) (bi) | SFTP / SSH | TLS (server authenticated) | Untrusted lab network + BLE RF, Host OS / root (SSH) |
-| Privilege escalation | Host shell (biomed via SSH) | Root filesystem / sudoers (/etc/sudoers.d, /root) (bi) | Other | None (cleartext) | no |
-| USB port access | Visitor at the bedside | USB host ports (udev auto-mount) (bi) | Physical / manual transfer | None (cleartext) | GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access) |
-| Bluetooth pairing / GATT access | Visitor at the bedside | Bluetooth stack (BlueZ / bluetoothd, root) (bi) | Bluetooth / BLE | None (cleartext) | GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access) |
-| Unattended panel use | Visitor at the bedside | Touchscreen HMI (DSI panel + libinput) (bi) | Physical / manual transfer | None (cleartext) | GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access) |
-| Touch input / rendered display | Touchscreen HMI (DSI panel + libinput) | Bedside kiosk (Chromium / matchbox on DSI panel) (bi) | Other | None (cleartext) | no |
-| Bedside annunciation | Touchscreen HMI (DSI panel + libinput) | Clinician / caregiver | Physical / manual transfer | None (cleartext) | Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5) |
-| Paired HID input | Bluetooth stack (BlueZ / bluetoothd, root) | Bedside kiosk (Chromium / matchbox on DSI panel) | Bluetooth / BLE | None (cleartext) | no |
-| Removable-media config copy | USB host ports (udev auto-mount) | Device config (cgm.conf) (bi) | Physical / manual transfer | None (cleartext) | no |
-| Auto-mount + udev rule execution | USB host ports (udev auto-mount) | Root filesystem / sudoers (/etc/sudoers.d, /root) | Physical / manual transfer | None (cleartext) | GlucoSense CGM-3000 appliance (Raspberry Pi 5), Host OS / root (SSH) |
-| HCI advertising control | BLE advertiser (runs as root) | Bluetooth stack (BlueZ / bluetoothd, root) | Other | None (cleartext) | no |
+| ID | Flow | Source | Destination | Protocol | Encryption | Crosses boundary |
+| --- | --- | --- | --- | --- | --- | --- |
+| DF-1 | HTTP attack surface | Unauthenticated network client | Web admin console (Flask) (bi) | HTTP (cleartext) | None (cleartext) | TB-1 Untrusted lab network + BLE RF, TB-2 GlucoSense CGM-3000 appliance (Raspberry Pi 5) |
+| DF-2 | Console session | Clinician / caregiver | Web admin console (Flask) (bi) | HTTP (cleartext) | None (cleartext) | TB-1 Untrusted lab network + BLE RF, TB-2 GlucoSense CGM-3000 appliance (Raspberry Pi 5) |
+| DF-3 | Bedside interaction | Clinician / caregiver | Bedside kiosk (Chromium / matchbox on DSI panel) (bi) | HTTP (cleartext) | None (cleartext) | TB-1 Untrusted lab network + BLE RF, TB-2 GlucoSense CGM-3000 appliance (Raspberry Pi 5) |
+| DF-4 | HL7 v2 query / result (MLLP) | Hospital LIS / EHR interface | HL7 MLLP listener (bi) | HL7 / DICOM / FHIR | None (cleartext) | TB-1 Untrusted lab network + BLE RF, TB-2 GlucoSense CGM-3000 appliance (Raspberry Pi 5) |
+| DF-5 | Login query | Web admin console (Flask) | User store (cgm.db, SQLite) (bi) | SQL / database protocol | None (cleartext) | no |
+| DF-6 | Diagnostic export / config read | Web admin console (Flask) | Device config (cgm.conf) (bi) | Other | None (cleartext) | no |
+| DF-7 | Console telemetry | Web admin console (Flask) | MQTT broker (mosquitto) (bi) | MQTT | None (cleartext) | no |
+| DF-8 | Legitimate glucose publish | CGM sensor + BLE gateway | MQTT broker (mosquitto) | MQTT | None (cleartext) | no |
+| DF-9 | Retained telemetry | MQTT broker (mosquitto) | Glucose telemetry (MQTT glucose/#, retained) (bi) | MQTT | None (cleartext) | no |
+| DF-10 | Forged-reading injection | Unauthenticated network client | MQTT broker (mosquitto) (bi) | MQTT | None (cleartext) | TB-1 Untrusted lab network + BLE RF, TB-2 GlucoSense CGM-3000 appliance (Raspberry Pi 5) |
+| DF-11 | Bedside display feed | MQTT broker (mosquitto) | Bedside kiosk (Chromium / matchbox on DSI panel) | MQTT | None (cleartext) | no |
+| DF-12 | BLE advertisement (RF) | BLE advertiser (runs as root) | Unauthenticated network client | Bluetooth / BLE | None (cleartext) | TB-1 Untrusted lab network + BLE RF, TB-2 GlucoSense CGM-3000 appliance (Raspberry Pi 5) |
+| DF-13 | Rogue HL7 query | Unauthenticated network client | HL7 MLLP listener (bi) | HL7 / DICOM / FHIR | None (cleartext) | TB-1 Untrusted lab network + BLE RF, TB-2 GlucoSense CGM-3000 appliance (Raspberry Pi 5) |
+| DF-14 | SSH foothold | Unauthenticated network client | Host shell (biomed via SSH) (bi) | SFTP / SSH | TLS (server authenticated) | TB-1 Untrusted lab network + BLE RF, TB-3 Host OS / root (SSH) |
+| DF-15 | Privilege escalation | Host shell (biomed via SSH) | Root filesystem / sudoers (/etc/sudoers.d, /root) (bi) | Other | None (cleartext) | no |
+| DF-16 | USB port access | Visitor at the bedside | USB host ports (udev auto-mount) (bi) | Physical / manual transfer | None (cleartext) | TB-2 GlucoSense CGM-3000 appliance (Raspberry Pi 5), TB-4 Unattended bedside (physical access) |
+| DF-17 | Bluetooth pairing / GATT access | Visitor at the bedside | Bluetooth stack (BlueZ / bluetoothd, root) (bi) | Bluetooth / BLE | None (cleartext) | TB-2 GlucoSense CGM-3000 appliance (Raspberry Pi 5), TB-4 Unattended bedside (physical access) |
+| DF-18 | Unattended panel use | Visitor at the bedside | Touchscreen HMI (DSI panel + libinput) (bi) | Physical / manual transfer | None (cleartext) | TB-2 GlucoSense CGM-3000 appliance (Raspberry Pi 5), TB-4 Unattended bedside (physical access) |
+| DF-19 | Touch input / rendered display | Touchscreen HMI (DSI panel + libinput) | Bedside kiosk (Chromium / matchbox on DSI panel) (bi) | Other | None (cleartext) | no |
+| DF-20 | Bedside annunciation | Touchscreen HMI (DSI panel + libinput) | Clinician / caregiver | Physical / manual transfer | None (cleartext) | TB-1 Untrusted lab network + BLE RF, TB-2 GlucoSense CGM-3000 appliance (Raspberry Pi 5) |
+| DF-21 | Paired HID input | Bluetooth stack (BlueZ / bluetoothd, root) | Bedside kiosk (Chromium / matchbox on DSI panel) | Bluetooth / BLE | None (cleartext) | no |
+| DF-22 | Removable-media config copy | USB host ports (udev auto-mount) | Device config (cgm.conf) (bi) | Physical / manual transfer | None (cleartext) | no |
+| DF-23 | Auto-mount + udev rule execution | USB host ports (udev auto-mount) | Root filesystem / sudoers (/etc/sudoers.d, /root) | Physical / manual transfer | None (cleartext) | TB-2 GlucoSense CGM-3000 appliance (Raspberry Pi 5), TB-3 Host OS / root (SSH) |
+| DF-24 | HCI advertising control | BLE advertiser (runs as root) | Bluetooth stack (BlueZ / bluetoothd, root) | Other | None (cleartext) | no |
+
+### 2.4 Attack surface and entry points
+
+An attack starts at: **Unauthenticated network client, Visitor at the bedside**.
+
+| Entry | Surface | Data flow | From -> to | Crosses | Why it is an entry point | Worst threats | All |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| E1 | External | DF-1 HTTP attack surface | Unauthenticated network client <-> Web admin console (Flask) | TB-1, TB-2 | starts at a threat actor | T-205 Traffic on "HTTP attack surface" can be altered in transit; T-211 Commands on "HTTP attack surface" can be captured and replayed | 7 |
+| E2 | External | DF-2 Console session | Clinician / caregiver <-> Web admin console (Flask) | TB-1, TB-2 | enters from the untrusted zone | T-219 Clinical data at Console session can be altered or substituted; T-220 Clinical data from Console session may be unavailable when a decision has to be made | 9 |
+| E3 | External | DF-3 Bedside interaction | Clinician / caregiver <-> Bedside kiosk (Chromium / matchbox on DSI panel) | TB-1, TB-2 | enters from the untrusted zone | T-228 Alarm conditions or thresholds at Bedside interaction can be tampered with; T-230 Clinical data at Bedside interaction can be altered or substituted | 13 |
+| E4 | External | DF-4 HL7 v2 query / result (MLLP) | Hospital LIS / EHR interface <-> HL7 MLLP listener | TB-1, TB-2 | enters from the untrusted zone | T-238 Clinical data at HL7 v2 query / result (MLLP) can be altered or substituted; T-239 Clinical data from HL7 v2 query / result (MLLP) may be unavailable when a decision has to be made | 10 |
+| E5 | Internal | DF-6 Diagnostic export / config read | Web admin console (Flask) <-> Device config (cgm.conf) | — | is a service / maintenance interface | T-243 Traffic on "Diagnostic export / config read" can be altered in transit; T-244 Data on "Diagnostic export / config read" is exposed in transit | 3 |
+| E6 | External | DF-10 Forged-reading injection | Unauthenticated network client <-> MQTT broker (mosquitto) | TB-1, TB-2 | starts at a threat actor | T-267 Loss of Forged-reading injection removes control of therapy; T-269 Alarm delivery through Forged-reading injection can be blocked, delayed or flooded | 13 |
+| E7 | External | DF-13 Rogue HL7 query | Unauthenticated network client <-> HL7 MLLP listener | TB-1, TB-2 | starts at a threat actor | T-371 Unauthenticated inbound flow "Rogue HL7 query"; T-288 Traffic on "Rogue HL7 query" can be altered in transit | 8 |
+| E8 | External | DF-14 SSH foothold | Unauthenticated network client <-> Host shell (biomed via SSH) | TB-1, TB-3 | starts at a threat actor | T-298 Code delivered over "SSH foothold" is not authenticated end to end; T-373 Service access over "SSH foothold" into Host shell (biomed via SSH) lacks strong authentication | 6 |
+| E9 | Internal | DF-15 Privilege escalation | Host shell (biomed via SSH) <-> Root filesystem / sudoers (/etc/sudoers.d, /root) | — | is a service / maintenance interface | T-302 Code delivered over "Privilege escalation" is not authenticated end to end; T-299 Traffic on "Privilege escalation" can be altered in transit | 4 |
+| E10 | External | DF-16 USB port access | Visitor at the bedside <-> USB host ports (udev auto-mount) | TB-2, TB-4 | starts at a threat actor | T-310 Code delivered over "USB port access" is not authenticated end to end; T-374 Unauthenticated inbound flow "USB port access" | 11 |
+| E11 | External | DF-17 Bluetooth pairing / GATT access | Visitor at the bedside <-> Bluetooth stack (BlueZ / bluetoothd, root) | TB-2, TB-4 | starts at a threat actor | T-377 Unauthenticated inbound flow "Bluetooth pairing / GATT access"; T-311 Traffic on "Bluetooth pairing / GATT access" can be altered in transit | 11 |
+| E12 | External | DF-18 Unattended panel use | Visitor at the bedside <-> Touchscreen HMI (DSI panel + libinput) | TB-2, TB-4 | starts at a threat actor | T-380 Unauthenticated inbound flow "Unattended panel use"; T-319 Traffic on "Unattended panel use" can be altered in transit | 9 |
+| E13 | Internal | DF-21 Paired HID input | Bluetooth stack (BlueZ / bluetoothd, root) -> Bedside kiosk (Chromium / matchbox on DSI panel) | — | is a built in but unused / dormant interface | T-349 Alarm conditions or thresholds at Paired HID input can be tampered with; T-350 Alarm delivery through Paired HID input can be blocked, delayed or flooded | 10 |
+| E14 | Internal | DF-22 Removable-media config copy | USB host ports (udev auto-mount) <-> Device config (cgm.conf) | — | is a built in but unused / dormant interface | T-352 Traffic on "Removable-media config copy" can be altered in transit; T-353 Data on "Removable-media config copy" is exposed in transit | 4 |
+| E15 | Internal | DF-23 Auto-mount + udev rule execution | USB host ports (udev auto-mount) -> Root filesystem / sudoers (/etc/sudoers.d, /root) | TB-2, TB-3 | crosses a boundary inside the system | T-363 Code delivered over "Auto-mount + udev rule execution" is not authenticated end to end; T-356 Traffic on "Auto-mount + udev rule execution" can be altered in transit | 8 |
 
 ## 3. STRIDE coverage matrix
 
@@ -180,6 +202,8 @@ Input crossing into Web admin console (Flask) is not constrained to a known-good
 
 _Authenticity, which includes integrity · Code, data and execution integrity_
 
+Path: Reached through E1, E2, E5
+
 **Controls already in place:** SQLite-backed login with a STRONG admin password, a server-side kiosk PIN, and a 5-failure/5-min login lockout. But: the SQL is string-built (SQLi auth bypass), /admin/export joins the path with no containment (traversal leaks cgm.conf), the lockout is keyed on the spoofable X-Forwarded-For header, and app.secret_key is a rockyou word (forgeable session -> IDOR on /patient/1001-1005).
 
 **Recommended mitigations:**
@@ -196,6 +220,8 @@ _Tampering — violates Integrity_
 Whatever is presented to Web admin console (Flask) as an update is installed. Anyone who can reach the update path - a USB port, a service tool, a file share, a spoofed server - can replace the software, and every control implemented in that software goes with it.
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Maintenance and update_
+
+Path: Reached through E1, E2, E5
 
 **Controls already in place:** SQLite-backed login with a STRONG admin password, a server-side kiosk PIN, and a 5-failure/5-min login lockout. But: the SQL is string-built (SQLi auth bypass), /admin/export joins the path with no containment (traversal leaks cgm.conf), the lockout is keyed on the spoofable X-Forwarded-For header, and app.secret_key is a rockyou word (forgeable session -> IDOR on /patient/1001-1005).
 
@@ -217,6 +243,8 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Hazardous situation (as modelled):** The console is where a clinician reads glucose trends and acknowledges alarms; a compromise that alters what it shows biases a dosing decision.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-002, RC-021
 
+Path: Reached through E1, E2, E5
+
 **Controls already in place:** SQLite-backed login with a STRONG admin password, a server-side kiosk PIN, and a 5-failure/5-min login lockout. But: the SQL is string-built (SQLi auth bypass), /admin/export joins the path with no containment (traversal leaks cgm.conf), the lockout is keyed on the spoofable X-Forwarded-For header, and app.secret_key is a rockyou word (forgeable session -> IDOR on /patient/1001-1005).
 
 **Recommended mitigations:**
@@ -237,6 +265,8 @@ _Availability · Resiliency and recovery_
 > **Hazardous situation (as modelled):** The console is where a clinician reads glucose trends and acknowledges alarms; a compromise that alters what it shows biases a dosing decision.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-002, RC-021
 
+Path: Reached through E1, E2, E5
+
 **Controls already in place:** SQLite-backed login with a STRONG admin password, a server-side kiosk PIN, and a 5-failure/5-min login lockout. But: the SQL is string-built (SQLi auth bypass), /admin/export joins the path with no containment (traversal leaks cgm.conf), the lockout is keyed on the spoofable X-Forwarded-For header, and app.secret_key is a rockyou word (forgeable session -> IDOR on /patient/1001-1005).
 
 **Recommended mitigations:**
@@ -251,6 +281,8 @@ _Information disclosure — violates Confidentiality_
 Web admin console (Flask) handles sensitive data without a robust access decision on each object and function. A caller can request another user's record by changing an identifier, or reach a function that was only ever meant for staff.
 
 _Authorization · Authorization_
+
+Path: Reached through E1, E2, E5
 
 **Controls already in place:** SQLite-backed login with a STRONG admin password, a server-side kiosk PIN, and a 5-failure/5-min login lockout. But: the SQL is string-built (SQLi auth bypass), /admin/export joins the path with no containment (traversal leaks cgm.conf), the lockout is keyed on the spoofable X-Forwarded-For header, and app.secret_key is a rockyou word (forgeable session -> IDOR on /patient/1001-1005).
 
@@ -267,6 +299,8 @@ The credential or key Web admin console (Flask) relies on is hardcoded, left at 
 
 _Confidentiality · Cryptography · Lifecycle: Manufacturing, Deployment_
 
+Path: Reached through E1, E2, E5
+
 **Controls already in place:** SQLite-backed login with a STRONG admin password, a server-side kiosk PIN, and a 5-failure/5-min login lockout. But: the SQL is string-built (SQLi auth bypass), /admin/export joins the path with no containment (traversal leaks cgm.conf), the lockout is keyed on the spoofable X-Forwarded-For header, and app.secret_key is a rockyou word (forgeable session -> IDOR on /patient/1001-1005).
 
 **Recommended mitigations:**
@@ -281,6 +315,8 @@ _Elevation of privilege — violates Authorisation_
 A single ownership check does not cover the whole surface: administrative endpoints, bulk or search operations, indirect references, and newly added routes tend to be missed, letting an ordinary user reach data or functions meant for someone else.
 
 _Authorization · Authorization_
+
+Path: Reached through E1, E2, E5
 
 **Controls already in place:** SQLite-backed login with a STRONG admin password, a server-side kiosk PIN, and a 5-failure/5-min login lockout. But: the SQL is string-built (SQLi auth bypass), /admin/export joins the path with no containment (traversal leaks cgm.conf), the lockout is keyed on the spoofable X-Forwarded-For header, and app.secret_key is a rockyou word (forgeable session -> IDOR on /patient/1001-1005).
 
@@ -297,6 +333,8 @@ A rogue endpoint, DNS hijack or malicious proxy can pose as Web admin console (F
 
 _Authenticity, which includes integrity · Authentication_
 
+Path: Reached through E1, E2, E5
+
 **Controls already in place:** SQLite-backed login with a STRONG admin password, a server-side kiosk PIN, and a 5-failure/5-min login lockout. But: the SQL is string-built (SQLi auth bypass), /admin/export joins the path with no containment (traversal leaks cgm.conf), the lockout is keyed on the spoofable X-Forwarded-For header, and app.secret_key is a rockyou word (forgeable session -> IDOR on /patient/1001-1005).
 
 **Recommended mitigations:**
@@ -311,6 +349,8 @@ _Tampering — violates Integrity_
 If an attacker can alter the binary, container image, dependency or configuration that Web admin console (Flask) runs, every other control inside it is void. Supply-chain and deployment paths are part of this element's attack surface.
 
 _Authenticity, which includes integrity · Code, data and execution integrity · Lifecycle: Supply chain_
+
+Path: Reached through E1, E2, E5
 
 **Controls already in place:** SQLite-backed login with a STRONG admin password, a server-side kiosk PIN, and a 5-failure/5-min login lockout. But: the SQL is string-built (SQLi auth bypass), /admin/export joins the path with no containment (traversal leaks cgm.conf), the lockout is keyed on the spoofable X-Forwarded-For header, and app.secret_key is a rockyou word (forgeable session -> IDOR on /patient/1001-1005).
 
@@ -327,6 +367,8 @@ Web admin console (Flask) is built from components the manufacturer did not writ
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Supply chain_
 
+Path: Reached through E1, E2, E5
+
 **Controls already in place:** SQLite-backed login with a STRONG admin password, a server-side kiosk PIN, and a 5-failure/5-min login lockout. But: the SQL is string-built (SQLi auth bypass), /admin/export joins the path with no containment (traversal leaks cgm.conf), the lockout is keyed on the spoofable X-Forwarded-For header, and app.secret_key is a rockyou word (forgeable session -> IDOR on /patient/1001-1005).
 
 **Recommended mitigations:**
@@ -341,6 +383,8 @@ _Repudiation — violates Non-repudiation_
 Actions taken by or through Web admin console (Flask) cannot be reconstructed. Neither abuse by a legitimate user nor the blast radius of a compromise can be established after the fact.
 
 _Authenticity, which includes integrity · Event detection and logging_
+
+Path: Reached through E1, E2, E5
 
 **Controls already in place:** SQLite-backed login with a STRONG admin password, a server-side kiosk PIN, and a 5-failure/5-min login lockout. But: the SQL is string-built (SQLi auth bypass), /admin/export joins the path with no containment (traversal leaks cgm.conf), the lockout is keyed on the spoofable X-Forwarded-For header, and app.secret_key is a rockyou word (forgeable session -> IDOR on /patient/1001-1005).
 
@@ -357,6 +401,8 @@ A flood of requests, an expensive query, a large upload or a slow dependency can
 
 _Availability · Resiliency and recovery_
 
+Path: Reached through E1, E2, E5
+
 **Controls already in place:** SQLite-backed login with a STRONG admin password, a server-side kiosk PIN, and a 5-failure/5-min login lockout. But: the SQL is string-built (SQLi auth bypass), /admin/export joins the path with no containment (traversal leaks cgm.conf), the lockout is keyed on the spoofable X-Forwarded-For header, and app.secret_key is a rockyou word (forgeable session -> IDOR on /patient/1001-1005).
 
 **Recommended mitigations:**
@@ -371,6 +417,8 @@ _Information disclosure — violates Confidentiality_
 Stack traces, verbose errors, debug endpoints, over-broad API responses and detailed timing all hand an attacker internal detail about Web admin console (Flask) - versions, paths, schema, and whether a given account exists.
 
 _Confidentiality · Confidentiality · Lifecycle: Deployment_
+
+Path: Reached through E1, E2, E5
 
 **Controls already in place:** SQLite-backed login with a STRONG admin password, a server-side kiosk PIN, and a 5-failure/5-min login lockout. But: the SQL is string-built (SQLi auth bypass), /admin/export joins the path with no containment (traversal leaks cgm.conf), the lockout is keyed on the spoofable X-Forwarded-For header, and app.secret_key is a rockyou word (forgeable session -> IDOR on /patient/1001-1005).
 
@@ -398,6 +446,8 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Hazardous situation (as modelled):** A recovered credential can WRITE glucose/# even though it cannot READ it: a forged 'IN_RANGE' reading masks a true hypoglycaemia, suppresses its alarm, and drives an automated-delivery / dosing decision toward under-treatment.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-001, RC-011, RC-012
 
+Path: Reached through E6
+
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
 **Recommended mitigations:**
@@ -421,6 +471,8 @@ _Availability · Resiliency and recovery_
 > **Hazardous situation (as modelled):** A recovered credential can WRITE glucose/# even though it cannot READ it: a forged 'IN_RANGE' reading masks a true hypoglycaemia, suppresses its alarm, and drives an automated-delivery / dosing decision toward under-treatment.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-001, RC-011, RC-012
 
+Path: Reached through E6
+
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
 **Recommended mitigations:**
@@ -441,6 +493,8 @@ _Availability · Resiliency and recovery_
 > **Harm:** Deterioration goes unnoticed because nobody was alerted in time, or the alert that mattered was lost among false ones.  
 > **Hazardous situation (as modelled):** A recovered credential can WRITE glucose/# even though it cannot READ it: a forged 'IN_RANGE' reading masks a true hypoglycaemia, suppresses its alarm, and drives an automated-delivery / dosing decision toward under-treatment.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-001, RC-011, RC-012
+
+Path: Reached through E6
 
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
@@ -463,6 +517,8 @@ _Availability · Resiliency and recovery_
 > **Hazardous situation (as modelled):** A recovered credential can WRITE glucose/# even though it cannot READ it: a forged 'IN_RANGE' reading masks a true hypoglycaemia, suppresses its alarm, and drives an automated-delivery / dosing decision toward under-treatment.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-001, RC-011, RC-012
 
+Path: Reached through E6
+
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
 **Recommended mitigations:**
@@ -477,6 +533,8 @@ _Tampering — violates Integrity_
 Whatever is presented to MQTT broker (mosquitto) as an update is installed. Anyone who can reach the update path - a USB port, a service tool, a file share, a spoofed server - can replace the software, and every control implemented in that software goes with it.
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Maintenance and update_
+
+Path: Reached through E6
 
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
@@ -498,6 +556,8 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Hazardous situation (as modelled):** A recovered credential can WRITE glucose/# even though it cannot READ it: a forged 'IN_RANGE' reading masks a true hypoglycaemia, suppresses its alarm, and drives an automated-delivery / dosing decision toward under-treatment.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-001, RC-011, RC-012
 
+Path: Reached through E6
+
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
 **Recommended mitigations:**
@@ -517,6 +577,8 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A clinician diagnoses or treats on wrong data: missed condition, unnecessary treatment, or the right treatment given to the wrong patient.  
 > **Hazardous situation (as modelled):** A recovered credential can WRITE glucose/# even though it cannot READ it: a forged 'IN_RANGE' reading masks a true hypoglycaemia, suppresses its alarm, and drives an automated-delivery / dosing decision toward under-treatment.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-001, RC-011, RC-012
+
+Path: Reached through E6
 
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
@@ -538,6 +600,8 @@ _Authorization · Authorization_
 > **Hazardous situation (as modelled):** A recovered credential can WRITE glucose/# even though it cannot READ it: a forged 'IN_RANGE' reading masks a true hypoglycaemia, suppresses its alarm, and drives an automated-delivery / dosing decision toward under-treatment.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-001, RC-011, RC-012
 
+Path: Reached through E6
+
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
 **Recommended mitigations:**
@@ -557,6 +621,8 @@ _Authenticity, which includes integrity · Event detection and logging_
 > **Harm:** A harmful setting cannot be traced, so the same hazard recurs; incident investigation, vigilance reporting and clinical defence all fail.  
 > **Hazardous situation (as modelled):** A recovered credential can WRITE glucose/# even though it cannot READ it: a forged 'IN_RANGE' reading masks a true hypoglycaemia, suppresses its alarm, and drives an automated-delivery / dosing decision toward under-treatment.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-001, RC-011, RC-012
+
+Path: Reached through E6
 
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
@@ -578,6 +644,8 @@ _Authenticity, which includes integrity · Event detection and logging_
 > **Hazardous situation (as modelled):** A recovered credential can WRITE glucose/# even though it cannot READ it: a forged 'IN_RANGE' reading masks a true hypoglycaemia, suppresses its alarm, and drives an automated-delivery / dosing decision toward under-treatment.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-001, RC-011, RC-012
 
+Path: Reached through E6
+
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
 **Recommended mitigations:**
@@ -592,6 +660,8 @@ _Tampering — violates Integrity_
 Input crossing into MQTT broker (mosquitto) is not constrained to a known-good shape, so an attacker can bend the process into doing something else: injection into queries, commands or templates, deserialisation abuse, or corruption of the data it writes.
 
 _Authenticity, which includes integrity · Code, data and execution integrity_
+
+Path: Reached through E6
 
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
@@ -608,6 +678,8 @@ MQTT broker (mosquitto) handles sensitive data without a robust access decision 
 
 _Authorization · Authorization_
 
+Path: Reached through E6
+
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
 **Recommended mitigations:**
@@ -622,6 +694,8 @@ _Information disclosure — violates Confidentiality_
 The credential or key MQTT broker (mosquitto) relies on is hardcoded, left at its default, or shared across the product line. Extracting it once - from one device, a firmware image or a manual - yields access to every device that carries it.
 
 _Confidentiality · Cryptography · Lifecycle: Manufacturing, Deployment_
+
+Path: Reached through E6
 
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
@@ -638,6 +712,8 @@ A single ownership check does not cover the whole surface: administrative endpoi
 
 _Authorization · Authorization_
 
+Path: Reached through E6
+
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
 **Recommended mitigations:**
@@ -652,6 +728,8 @@ _Elevation of privilege — violates Authorisation_
 Vulnerabilities in the software behind MQTT broker (mosquitto) will keep being published and will never be patched upstream. Each one is a ready-made way into the device for anyone who reads the advisory.
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Supply chain, Maintenance and update_
+
+Path: Reached through E6
 
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
@@ -668,6 +746,8 @@ A flood of requests, an expensive query, a large upload or a slow dependency can
 
 _Availability · Resiliency and recovery_
 
+Path: Reached through E6
+
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
 **Recommended mitigations:**
@@ -682,6 +762,8 @@ _Spoofing — violates Authentication_
 A rogue endpoint, DNS hijack or malicious proxy can pose as MQTT broker (mosquitto). Callers would hand credentials and data to the impostor and receive attacker-controlled responses.
 
 _Authenticity, which includes integrity · Authentication_
+
+Path: Reached through E6
 
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
@@ -698,6 +780,8 @@ If an attacker can alter the binary, container image, dependency or configuratio
 
 _Authenticity, which includes integrity · Code, data and execution integrity · Lifecycle: Supply chain_
 
+Path: Reached through E6
+
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
 **Recommended mitigations:**
@@ -712,6 +796,8 @@ _Tampering — violates Integrity_
 MQTT broker (mosquitto) is built from components the manufacturer did not write, but nothing here ties it to a software bill of materials. When a vulnerability is published in one of those components, nobody can say whether this device is affected.
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Supply chain_
+
+Path: Reached through E6
 
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
@@ -728,6 +814,8 @@ Actions taken by or through MQTT broker (mosquitto) cannot be reconstructed. Nei
 
 _Authenticity, which includes integrity · Event detection and logging_
 
+Path: Reached through E6
+
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
 **Recommended mitigations:**
@@ -742,6 +830,8 @@ _Information disclosure — violates Confidentiality_
 Stack traces, verbose errors, debug endpoints, over-broad API responses and detailed timing all hand an attacker internal detail about MQTT broker (mosquitto) - versions, paths, schema, and whether a given account exists.
 
 _Confidentiality · Confidentiality · Lifecycle: Deployment_
+
+Path: Reached through E6
 
 **Controls already in place:** allow_anonymous false + a password + a per-topic ACL (least privilege attempted). But the password (glucose123) leaks via the config traversal and is weak; the ACL grants cgmpub WRITE on glucose/# with no READ -> eavesdrop denied but forged-reading INJECTION allowed; and cgm/service/# is readable, exposing a retained flag.
 
@@ -762,6 +852,8 @@ Whatever is presented to Host shell (biomed via SSH) as an update is installed. 
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Maintenance and update · Multi-patient_
 
+Path: Reached through E8, E9
+
 **Controls already in place:** biomed was removed from the sudo group. But its password is a rockyou word (sunshine, dictionary-crackable over password-auth SSH) and there is a NOPASSWD sudo rule on /usr/bin/awk (GTFOBins) -> instant root.
 
 **Recommended mitigations:**
@@ -776,6 +868,8 @@ _Tampering — violates Integrity_
 Input crossing into Host shell (biomed via SSH) is not constrained to a known-good shape, so an attacker can bend the process into doing something else: injection into queries, commands or templates, deserialisation abuse, or corruption of the data it writes.
 
 _Authenticity, which includes integrity · Code, data and execution integrity · Multi-patient_
+
+Path: Reached through E8, E9
 
 **Controls already in place:** biomed was removed from the sudo group. But its password is a rockyou word (sunshine, dictionary-crackable over password-auth SSH) and there is a NOPASSWD sudo rule on /usr/bin/awk (GTFOBins) -> instant root.
 
@@ -792,6 +886,8 @@ Host shell (biomed via SSH) handles sensitive data without a robust access decis
 
 _Authorization · Authorization · Multi-patient_
 
+Path: Reached through E8, E9
+
 **Controls already in place:** biomed was removed from the sudo group. But its password is a rockyou word (sunshine, dictionary-crackable over password-auth SSH) and there is a NOPASSWD sudo rule on /usr/bin/awk (GTFOBins) -> instant root.
 
 **Recommended mitigations:**
@@ -806,6 +902,8 @@ _Information disclosure — violates Confidentiality_
 The credential or key Host shell (biomed via SSH) relies on is hardcoded, left at its default, or shared across the product line. Extracting it once - from one device, a firmware image or a manual - yields access to every device that carries it.
 
 _Confidentiality · Cryptography · Lifecycle: Manufacturing, Deployment · Multi-patient_
+
+Path: Reached through E8, E9
 
 **Controls already in place:** biomed was removed from the sudo group. But its password is a rockyou word (sunshine, dictionary-crackable over password-auth SSH) and there is a NOPASSWD sudo rule on /usr/bin/awk (GTFOBins) -> instant root.
 
@@ -824,6 +922,8 @@ A single ownership check does not cover the whole surface: administrative endpoi
 
 _Authorization · Authorization · Multi-patient_
 
+Path: Reached through E8, E9
+
 **Controls already in place:** biomed was removed from the sudo group. But its password is a rockyou word (sunshine, dictionary-crackable over password-auth SSH) and there is a NOPASSWD sudo rule on /usr/bin/awk (GTFOBins) -> instant root.
 
 **Recommended mitigations:**
@@ -841,7 +941,7 @@ _Authorization · Authentication · Lifecycle: Maintenance and update · Multi-p
 
 Via data flow: SSH foothold
 
-Crosses: Untrusted lab network + BLE RF, Host OS / root (SSH)
+Path: Crosses TB-1, TB-3 via E8 (DF-14, external attack surface)
 
 **Controls already in place:** biomed was removed from the sudo group. But its password is a rockyou word (sunshine, dictionary-crackable over password-auth SSH) and there is a NOPASSWD sudo rule on /usr/bin/awk (GTFOBins) -> instant root.
 
@@ -858,6 +958,8 @@ A rogue endpoint, DNS hijack or malicious proxy can pose as Host shell (biomed v
 
 _Authenticity, which includes integrity · Authentication · Multi-patient_
 
+Path: Reached through E8, E9
+
 **Controls already in place:** biomed was removed from the sudo group. But its password is a rockyou word (sunshine, dictionary-crackable over password-auth SSH) and there is a NOPASSWD sudo rule on /usr/bin/awk (GTFOBins) -> instant root.
 
 **Recommended mitigations:**
@@ -872,6 +974,8 @@ _Tampering — violates Integrity_
 If an attacker can alter the binary, container image, dependency or configuration that Host shell (biomed via SSH) runs, every other control inside it is void. Supply-chain and deployment paths are part of this element's attack surface.
 
 _Authenticity, which includes integrity · Code, data and execution integrity · Lifecycle: Supply chain · Multi-patient_
+
+Path: Reached through E8, E9
 
 **Controls already in place:** biomed was removed from the sudo group. But its password is a rockyou word (sunshine, dictionary-crackable over password-auth SSH) and there is a NOPASSWD sudo rule on /usr/bin/awk (GTFOBins) -> instant root.
 
@@ -888,6 +992,8 @@ Host shell (biomed via SSH) is built from components the manufacturer did not wr
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Supply chain · Multi-patient_
 
+Path: Reached through E8, E9
+
 **Controls already in place:** biomed was removed from the sudo group. But its password is a rockyou word (sunshine, dictionary-crackable over password-auth SSH) and there is a NOPASSWD sudo rule on /usr/bin/awk (GTFOBins) -> instant root.
 
 **Recommended mitigations:**
@@ -902,6 +1008,8 @@ _Repudiation — violates Non-repudiation_
 Actions taken by or through Host shell (biomed via SSH) cannot be reconstructed. Neither abuse by a legitimate user nor the blast radius of a compromise can be established after the fact.
 
 _Authenticity, which includes integrity · Event detection and logging · Multi-patient_
+
+Path: Reached through E8, E9
 
 **Controls already in place:** biomed was removed from the sudo group. But its password is a rockyou word (sunshine, dictionary-crackable over password-auth SSH) and there is a NOPASSWD sudo rule on /usr/bin/awk (GTFOBins) -> instant root.
 
@@ -918,6 +1026,8 @@ A flood of requests, an expensive query, a large upload or a slow dependency can
 
 _Availability · Resiliency and recovery · Multi-patient_
 
+Path: Reached through E8, E9
+
 **Controls already in place:** biomed was removed from the sudo group. But its password is a rockyou word (sunshine, dictionary-crackable over password-auth SSH) and there is a NOPASSWD sudo rule on /usr/bin/awk (GTFOBins) -> instant root.
 
 **Recommended mitigations:**
@@ -932,6 +1042,8 @@ _Information disclosure — violates Confidentiality_
 Stack traces, verbose errors, debug endpoints, over-broad API responses and detailed timing all hand an attacker internal detail about Host shell (biomed via SSH) - versions, paths, schema, and whether a given account exists.
 
 _Confidentiality · Confidentiality · Lifecycle: Deployment · Multi-patient_
+
+Path: Reached through E8, E9
 
 **Controls already in place:** biomed was removed from the sudo group. But its password is a rockyou word (sunshine, dictionary-crackable over password-auth SSH) and there is a NOPASSWD sudo rule on /usr/bin/awk (GTFOBins) -> instant root.
 
@@ -952,7 +1064,7 @@ This path carries software, firmware or configuration that the receiver will run
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Maintenance and update · Multi-patient_
 
-Crosses: Untrusted lab network + BLE RF, Host OS / root (SSH)
+Path: Crosses TB-1, TB-3 via E8 (DF-14, external attack surface)
 
 **Recommended mitigations:**
 - Sign the code at the source and verify the signature on the device before it is installed or executed.
@@ -967,7 +1079,7 @@ The flow crosses a trust boundary with only hop-by-hop protection. Any intermedi
 
 _Authenticity, which includes integrity · Authentication · Lifecycle: Interoperation · Multi-patient_
 
-Crosses: Untrusted lab network + BLE RF, Host OS / root (SSH)
+Path: Crosses TB-1, TB-3 via E8 (DF-14, external attack surface)
 
 **Recommended mitigations:**
 - Sign messages or use a MAC so the receiver can verify the original sender.
@@ -982,7 +1094,7 @@ This flow moves sensitive data across the trust boundary "Untrusted lab network 
 
 _Confidentiality · Confidentiality · Lifecycle: Interoperation · Multi-patient_
 
-Crosses: Untrusted lab network + BLE RF, Host OS / root (SSH)
+Path: Crosses TB-1, TB-3 via E8 (DF-14, external attack surface)
 
 **Recommended mitigations:**
 - Minimise the payload: send identifiers or aggregates instead of full records where possible.
@@ -997,7 +1109,7 @@ The flow crosses into untrusted territory with no throttling, so an attacker can
 
 _Availability · Resiliency and recovery · Multi-patient_
 
-Crosses: Untrusted lab network + BLE RF, Host OS / root (SSH)
+Path: Crosses TB-1, TB-3 via E8 (DF-14, external attack surface)
 
 **Recommended mitigations:**
 - Rate limit per identity and per source at the boundary, before the expensive work happens.
@@ -1012,7 +1124,7 @@ If this flow stops working - the far side is down, slow, rate limiting you, or t
 
 _Availability · Resiliency and recovery · Multi-patient_
 
-Crosses: Untrusted lab network + BLE RF, Host OS / root (SSH)
+Path: Crosses TB-1, TB-3 via E8 (DF-14, external attack surface)
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -1035,7 +1147,7 @@ _Availability · Resiliency and recovery_
 > **Harm:** Therapy is interrupted, continues when it should have been stopped, or cannot be titrated while the patient deteriorates.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: not set · Safety file: SEC-HAZ-001, RC-011, RC-012
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 
 **Recommended mitigations:**
 - Define and implement the safe state the device falls back to when its controller is unreachable, and test it.
@@ -1055,7 +1167,7 @@ _Availability · Resiliency and recovery_
 > **Harm:** Deterioration goes unnoticed because nobody was alerted in time, or the alert that mattered was lost among false ones.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: not set · Safety file: SEC-HAZ-001, RC-011, RC-012
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 
 **Recommended mitigations:**
 - Set and verify a maximum alarm annunciation delay end to end; monitor it in service.
@@ -1075,7 +1187,7 @@ _Availability · Resiliency and recovery_
 > **Harm:** Treatment is delayed, or a decision is made without information that was available yesterday.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: not set · Safety file: SEC-HAZ-001, RC-011, RC-012
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 
 **Recommended mitigations:**
 - Define the downtime procedure and make sure clinicians have practised it.
@@ -1094,7 +1206,7 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** The patient receives an over-dose, under-dose or wrong therapy while the display and records show the intended value.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: not set · Safety file: SEC-HAZ-001, RC-011, RC-012
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 
 **Recommended mitigations:**
 - Sign or MAC therapy parameters end to end, and verify at the point of actuation rather than at the gateway.
@@ -1113,7 +1225,7 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A genuine deteriorating-patient alarm never reaches anyone, or false alarms are injected — driving alarm fatigue, desensitisation and unnecessary intervention.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: not set · Safety file: SEC-HAZ-001, RC-011, RC-012
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 
 **Recommended mitigations:**
 - Protect alarm limits and escalation configuration with integrity checks; treat a change to them as a clinical event, not a setting.
@@ -1133,7 +1245,7 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A clinician diagnoses or treats on wrong data: missed condition, unnecessary treatment, or the right treatment given to the wrong patient.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: not set · Safety file: SEC-HAZ-001, RC-011, RC-012
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 
 **Recommended mitigations:**
 - Bind clinical data to patient identity cryptographically and verify it at the point of display.
@@ -1148,7 +1260,7 @@ The flow is not cryptographically protected, so anyone positioned on the path - 
 
 _Authenticity, which includes integrity · Cryptography_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
@@ -1163,7 +1275,7 @@ A command recorded from this flow is still valid when it is sent again. An attac
 
 _Authenticity, which includes integrity · Authentication_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 
 **Recommended mitigations:**
 - Bind each command to a session and a nonce or monotonic counter, and reject anything already seen.
@@ -1178,7 +1290,7 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
@@ -1193,7 +1305,7 @@ The flow crosses into untrusted territory with no throttling, so an attacker can
 
 _Availability · Resiliency and recovery_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 
 **Recommended mitigations:**
 - Rate limit per identity and per source at the boundary, before the expensive work happens.
@@ -1208,7 +1320,7 @@ The flow crosses a trust boundary with only hop-by-hop protection. Any intermedi
 
 _Authenticity, which includes integrity · Authentication · Lifecycle: Interoperation_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 
 **Recommended mitigations:**
 - Sign messages or use a MAC so the receiver can verify the original sender.
@@ -1223,7 +1335,7 @@ This flow moves sensitive data across the trust boundary "Untrusted lab network 
 
 _Confidentiality · Confidentiality · Lifecycle: Interoperation_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 
 **Recommended mitigations:**
 - Minimise the payload: send identifiers or aggregates instead of full records where possible.
@@ -1238,7 +1350,7 @@ If this flow stops working - the far side is down, slow, rate limiting you, or t
 
 _Availability · Resiliency and recovery_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -1261,7 +1373,7 @@ _Availability · Resiliency and recovery_
 > **Harm:** Deterioration goes unnoticed because nobody was alerted in time, or the alert that mattered was lost among false ones.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-012
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-20
 
 **Recommended mitigations:**
 - Set and verify a maximum alarm annunciation delay end to end; monitor it in service.
@@ -1281,7 +1393,7 @@ _Availability · Resiliency and recovery_
 > **Harm:** Treatment is delayed, or a decision is made without information that was available yesterday.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-012
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-20
 
 **Recommended mitigations:**
 - Define the downtime procedure and make sure clinicians have practised it.
@@ -1300,7 +1412,7 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A genuine deteriorating-patient alarm never reaches anyone, or false alarms are injected — driving alarm fatigue, desensitisation and unnecessary intervention.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-012
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-20
 
 **Recommended mitigations:**
 - Protect alarm limits and escalation configuration with integrity checks; treat a change to them as a clinical event, not a setting.
@@ -1320,7 +1432,7 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A clinician diagnoses or treats on wrong data: missed condition, unnecessary treatment, or the right treatment given to the wrong patient.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-012
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-20
 
 **Recommended mitigations:**
 - Bind clinical data to patient identity cryptographically and verify it at the point of display.
@@ -1335,7 +1447,7 @@ The flow is not cryptographically protected, so anyone positioned on the path - 
 
 _Authenticity, which includes integrity · Cryptography_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-20
 
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
@@ -1350,7 +1462,7 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-20
 
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
@@ -1365,7 +1477,7 @@ The flow crosses into untrusted territory with no throttling, so an attacker can
 
 _Availability · Resiliency and recovery_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-20
 
 **Recommended mitigations:**
 - Rate limit per identity and per source at the boundary, before the expensive work happens.
@@ -1380,7 +1492,7 @@ The flow crosses a trust boundary with only hop-by-hop protection. Any intermedi
 
 _Authenticity, which includes integrity · Authentication · Lifecycle: Interoperation_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-20
 
 **Recommended mitigations:**
 - Sign messages or use a MAC so the receiver can verify the original sender.
@@ -1395,7 +1507,7 @@ This flow moves sensitive data across the trust boundary "Untrusted lab network 
 
 _Confidentiality · Confidentiality · Lifecycle: Interoperation_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-20
 
 **Recommended mitigations:**
 - Minimise the payload: send identifiers or aggregates instead of full records where possible.
@@ -1410,7 +1522,7 @@ Bulk copies of sensitive data made by hand or over a file share tend to escape a
 
 _Confidentiality · Confidentiality_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-20
 
 **Recommended mitigations:**
 - Replace manual transfer with an authenticated, logged interface.
@@ -1425,7 +1537,7 @@ If this flow stops working - the far side is down, slow, rate limiting you, or t
 
 _Availability · Resiliency and recovery_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-20
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -1633,6 +1745,8 @@ _Availability · Resiliency and recovery_
 > **Harm:** Treatment is delayed, or a decision is made without information that was available yesterday.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: not set · Safety file: SEC-HAZ-001
 
+Path: Travels on DF-8
+
 **Recommended mitigations:**
 - Define the downtime procedure and make sure clinicians have practised it.
 - Keep an independent, offline-capable copy of data needed for urgent care.
@@ -1649,6 +1763,8 @@ _Availability · Resiliency and recovery_
 > **Patient safety — SEC-HAZ-057 · Generates, carries or displays alarms**  
 > **Harm:** Deterioration goes unnoticed because nobody was alerted in time, or the alert that mattered was lost among false ones.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: not set · Safety file: SEC-HAZ-001
+
+Path: Travels on DF-8
 
 **Recommended mitigations:**
 - Set and verify a maximum alarm annunciation delay end to end; monitor it in service.
@@ -1668,6 +1784,8 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A clinician diagnoses or treats on wrong data: missed condition, unnecessary treatment, or the right treatment given to the wrong patient.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: not set · Safety file: SEC-HAZ-001
 
+Path: Travels on DF-8
+
 **Recommended mitigations:**
 - Bind clinical data to patient identity cryptographically and verify it at the point of display.
 - Sign results at the source; verify signatures before a result is used clinically.
@@ -1685,6 +1803,8 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A genuine deteriorating-patient alarm never reaches anyone, or false alarms are injected — driving alarm fatigue, desensitisation and unnecessary intervention.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: not set · Safety file: SEC-HAZ-001
 
+Path: Travels on DF-8
+
 **Recommended mitigations:**
 - Protect alarm limits and escalation configuration with integrity checks; treat a change to them as a clinical event, not a setting.
 - Sign alarm messages so a receiver can prove the alarm came from the device that raised it.
@@ -1699,6 +1819,8 @@ The flow is not cryptographically protected, so anyone positioned on the path - 
 
 _Authenticity, which includes integrity · Cryptography_
 
+Path: Travels on DF-8
+
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
 - Use mutual TLS where both ends are services you control.
@@ -1712,6 +1834,8 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
+Path: Travels on DF-8
+
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
@@ -1724,6 +1848,8 @@ _Denial of service — violates Availability_
 If this flow stops working - the far side is down, slow, rate limiting you, or the certificate expires - what happens to the caller? Silent hangs propagate outages far beyond the failed component.
 
 _Availability · Resiliency and recovery_
+
+Path: Travels on DF-8
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -1747,6 +1873,8 @@ _Authenticity, which includes integrity · Authentication_
 > **Hazardous situation (as modelled):** A USB device that types (BadUSB HID) is the bedside operator: it can silence alarms, edit thresholds in cgm.conf or kill the kiosk, and because the mount helper runs as root, removable media is also a path to persistent control of the alarm path. Nothing at the bedside tells a charging cable from an attack.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-010
 
+Path: Reached through E10, E14
+
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
 **Recommended mitigations:**
@@ -1761,6 +1889,8 @@ _Tampering — violates Integrity_
 Whatever is presented to USB host ports (udev auto-mount) as an update is installed. Anyone who can reach the update path - a USB port, a service tool, a file share, a spoofed server - can replace the software, and every control implemented in that software goes with it.
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Maintenance and update_
+
+Path: Reached through E10, E14
 
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
@@ -1781,6 +1911,8 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A genuine deteriorating-patient alarm never reaches anyone, or false alarms are injected — driving alarm fatigue, desensitisation and unnecessary intervention.  
 > **Hazardous situation (as modelled):** A USB device that types (BadUSB HID) is the bedside operator: it can silence alarms, edit thresholds in cgm.conf or kill the kiosk, and because the mount helper runs as root, removable media is also a path to persistent control of the alarm path. Nothing at the bedside tells a charging cable from an attack.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-010
+
+Path: Reached through E10, E14
 
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
@@ -1803,6 +1935,8 @@ _Availability · Resiliency and recovery_
 > **Hazardous situation (as modelled):** A USB device that types (BadUSB HID) is the bedside operator: it can silence alarms, edit thresholds in cgm.conf or kill the kiosk, and because the mount helper runs as root, removable media is also a path to persistent control of the alarm path. Nothing at the bedside tells a charging cable from an attack.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-010
 
+Path: Reached through E10, E14
+
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
 **Recommended mitigations:**
@@ -1818,6 +1952,8 @@ _Elevation of privilege — violates Authorisation_
 Weak input handling combined with elevated privilege is the classic path to remote code execution: the attacker supplies the input, USB host ports (udev auto-mount) executes it, and it executes as a privileged account.
 
 _Authorization · Code, data and execution integrity_
+
+Path: Reached through E10, E14
 
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
@@ -1839,6 +1975,8 @@ _Authenticity, which includes integrity · Event detection and logging_
 > **Hazardous situation (as modelled):** A USB device that types (BadUSB HID) is the bedside operator: it can silence alarms, edit thresholds in cgm.conf or kill the kiosk, and because the mount helper runs as root, removable media is also a path to persistent control of the alarm path. Nothing at the bedside tells a charging cable from an attack.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-010
 
+Path: Reached through E10, E14
+
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
 **Recommended mitigations:**
@@ -1859,6 +1997,8 @@ _Availability · Resiliency and recovery_
 > **Hazardous situation (as modelled):** A USB device that types (BadUSB HID) is the bedside operator: it can silence alarms, edit thresholds in cgm.conf or kill the kiosk, and because the mount helper runs as root, removable media is also a path to persistent control of the alarm path. Nothing at the bedside tells a charging cable from an attack.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-010
 
+Path: Reached through E10, E14
+
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
 **Recommended mitigations:**
@@ -1873,6 +2013,8 @@ _Spoofing — violates Authentication_
 Any party that can reach USB host ports (udev auto-mount) is treated as a legitimate caller. Attackers can invoke its functions directly, bypassing whatever front end normally sits in front of it.
 
 _Authenticity, which includes integrity · Authentication_
+
+Path: Reached through E10, E14
 
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
@@ -1891,7 +2033,7 @@ _Authenticity, which includes integrity · Authentication · Lifecycle: Interope
 
 Via data flow: USB port access
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
@@ -1908,6 +2050,8 @@ Input crossing into USB host ports (udev auto-mount) is not constrained to a kno
 
 _Authenticity, which includes integrity · Code, data and execution integrity_
 
+Path: Reached through E10, E14
+
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
 **Recommended mitigations:**
@@ -1922,6 +2066,8 @@ _Information disclosure — violates Confidentiality_
 USB host ports (udev auto-mount) handles sensitive data without a robust access decision on each object and function. A caller can request another user's record by changing an identifier, or reach a function that was only ever meant for staff.
 
 _Authorization · Authorization_
+
+Path: Reached through E10, E14
 
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
@@ -1938,6 +2084,8 @@ Any code-execution or file-write bug in USB host ports (udev auto-mount) immedia
 
 _Authorization · Authorization_
 
+Path: Reached through E10, E14
+
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
 **Recommended mitigations:**
@@ -1952,6 +2100,8 @@ _Elevation of privilege — violates Authorisation_
 Once a caller is inside, nothing distinguishes what they may do from what an administrator may do. A normal user can reach privileged functions simply by calling them.
 
 _Authorization · Authorization_
+
+Path: Reached through E10, E14
 
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
@@ -1970,7 +2120,7 @@ _Authorization · Authorization · Lifecycle: Interoperation_
 
 Via data flow: USB port access
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
@@ -1989,7 +2139,7 @@ _Authorization · Authorization · Lifecycle: Manufacturing, Deployment_
 
 Via data flow: USB port access
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
@@ -2006,6 +2156,8 @@ A rogue endpoint, DNS hijack or malicious proxy can pose as USB host ports (udev
 
 _Authenticity, which includes integrity · Authentication_
 
+Path: Reached through E10, E14
+
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
 **Recommended mitigations:**
@@ -2020,6 +2172,8 @@ _Tampering — violates Integrity_
 If an attacker can alter the binary, container image, dependency or configuration that USB host ports (udev auto-mount) runs, every other control inside it is void. Supply-chain and deployment paths are part of this element's attack surface.
 
 _Authenticity, which includes integrity · Code, data and execution integrity · Lifecycle: Supply chain_
+
+Path: Reached through E10, E14
 
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
@@ -2036,6 +2190,8 @@ USB host ports (udev auto-mount) is built from components the manufacturer did n
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Supply chain_
 
+Path: Reached through E10, E14
+
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
 **Recommended mitigations:**
@@ -2050,6 +2206,8 @@ _Repudiation — violates Non-repudiation_
 Actions taken by or through USB host ports (udev auto-mount) cannot be reconstructed. Neither abuse by a legitimate user nor the blast radius of a compromise can be established after the fact.
 
 _Authenticity, which includes integrity · Event detection and logging_
+
+Path: Reached through E10, E14
 
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
@@ -2066,6 +2224,8 @@ A flood of requests, an expensive query, a large upload or a slow dependency can
 
 _Availability · Resiliency and recovery_
 
+Path: Reached through E10, E14
+
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
 **Recommended mitigations:**
@@ -2080,6 +2240,8 @@ _Information disclosure — violates Confidentiality_
 Stack traces, verbose errors, debug endpoints, over-broad API responses and detailed timing all hand an attacker internal detail about USB host ports (udev auto-mount) - versions, paths, schema, and whether a given account exists.
 
 _Confidentiality · Confidentiality · Lifecycle: Deployment_
+
+Path: Reached through E10, E14
 
 **Controls already in place:** The enclosure is closed with two screws. Nothing else: no port blockers, no USB device authorisation (usbguard) or HID allow-list, no encryption on the SD card to stop offline imaging, and the mount helper runs from a root udev rule.
 
@@ -2105,6 +2267,8 @@ _Authenticity, which includes integrity · Authentication_
 > **Hazardous situation (as modelled):** A keyboard paired from the corridor is an unauthenticated console at the bedside, a rogue GATT client can read the patient-linked advertisement, and flooding the controller drops the sensor link — so glucose stops updating and the hypo alarm never annunciates.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-011
 
+Path: Reached through E11
+
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
 **Recommended mitigations:**
@@ -2119,6 +2283,8 @@ _Tampering — violates Integrity_
 Whatever is presented to Bluetooth stack (BlueZ / bluetoothd, root) as an update is installed. Anyone who can reach the update path - a USB port, a service tool, a file share, a spoofed server - can replace the software, and every control implemented in that software goes with it.
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Maintenance and update_
+
+Path: Reached through E11
 
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
@@ -2140,6 +2306,8 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Hazardous situation (as modelled):** A keyboard paired from the corridor is an unauthenticated console at the bedside, a rogue GATT client can read the patient-linked advertisement, and flooding the controller drops the sensor link — so glucose stops updating and the hypo alarm never annunciates.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-011
 
+Path: Reached through E11
+
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
 **Recommended mitigations:**
@@ -2159,6 +2327,8 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A genuine deteriorating-patient alarm never reaches anyone, or false alarms are injected — driving alarm fatigue, desensitisation and unnecessary intervention.  
 > **Hazardous situation (as modelled):** A keyboard paired from the corridor is an unauthenticated console at the bedside, a rogue GATT client can read the patient-linked advertisement, and flooding the controller drops the sensor link — so glucose stops updating and the hypo alarm never annunciates.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-011
+
+Path: Reached through E11
 
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
@@ -2181,6 +2351,8 @@ _Availability · Resiliency and recovery_
 > **Hazardous situation (as modelled):** A keyboard paired from the corridor is an unauthenticated console at the bedside, a rogue GATT client can read the patient-linked advertisement, and flooding the controller drops the sensor link — so glucose stops updating and the hypo alarm never annunciates.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-011
 
+Path: Reached through E11
+
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
 **Recommended mitigations:**
@@ -2201,6 +2373,8 @@ _Availability · Resiliency and recovery_
 > **Hazardous situation (as modelled):** A keyboard paired from the corridor is an unauthenticated console at the bedside, a rogue GATT client can read the patient-linked advertisement, and flooding the controller drops the sensor link — so glucose stops updating and the hypo alarm never annunciates.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-011
 
+Path: Reached through E11
+
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
 **Recommended mitigations:**
@@ -2216,6 +2390,8 @@ _Elevation of privilege — violates Authorisation_
 Weak input handling combined with elevated privilege is the classic path to remote code execution: the attacker supplies the input, Bluetooth stack (BlueZ / bluetoothd, root) executes it, and it executes as a privileged account.
 
 _Authorization · Code, data and execution integrity_
+
+Path: Reached through E11
 
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
@@ -2237,6 +2413,8 @@ _Authenticity, which includes integrity · Event detection and logging_
 > **Hazardous situation (as modelled):** A keyboard paired from the corridor is an unauthenticated console at the bedside, a rogue GATT client can read the patient-linked advertisement, and flooding the controller drops the sensor link — so glucose stops updating and the hypo alarm never annunciates.  
 > Severity of harm: Critical — permanent impairment or life-threatening injury · Software safety class: Class C — death or serious injury possible · Safety file: SEC-HAZ-011
 
+Path: Reached through E11
+
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
 **Recommended mitigations:**
@@ -2251,6 +2429,8 @@ _Spoofing — violates Authentication_
 Any party that can reach Bluetooth stack (BlueZ / bluetoothd, root) is treated as a legitimate caller. Attackers can invoke its functions directly, bypassing whatever front end normally sits in front of it.
 
 _Authenticity, which includes integrity · Authentication_
+
+Path: Reached through E11
 
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
@@ -2269,7 +2449,7 @@ _Authenticity, which includes integrity · Authentication · Lifecycle: Interope
 
 Via data flow: Bluetooth pairing / GATT access
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
@@ -2288,6 +2468,8 @@ _Authenticity, which includes integrity · Authentication · Lifecycle: Interope
 
 Via data flow: HCI advertising control
 
+Path: Travels on DF-24
+
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
 **Recommended mitigations:**
@@ -2302,6 +2484,8 @@ _Tampering — violates Integrity_
 Input crossing into Bluetooth stack (BlueZ / bluetoothd, root) is not constrained to a known-good shape, so an attacker can bend the process into doing something else: injection into queries, commands or templates, deserialisation abuse, or corruption of the data it writes.
 
 _Authenticity, which includes integrity · Code, data and execution integrity_
+
+Path: Reached through E11
 
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
@@ -2318,6 +2502,8 @@ Bluetooth stack (BlueZ / bluetoothd, root) handles sensitive data without a robu
 
 _Authorization · Authorization_
 
+Path: Reached through E11
+
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
 **Recommended mitigations:**
@@ -2333,6 +2519,8 @@ Any code-execution or file-write bug in Bluetooth stack (BlueZ / bluetoothd, roo
 
 _Authorization · Authorization_
 
+Path: Reached through E11
+
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
 **Recommended mitigations:**
@@ -2347,6 +2535,8 @@ _Elevation of privilege — violates Authorisation_
 Once a caller is inside, nothing distinguishes what they may do from what an administrator may do. A normal user can reach privileged functions simply by calling them.
 
 _Authorization · Authorization_
+
+Path: Reached through E11
 
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
@@ -2365,7 +2555,7 @@ _Authorization · Authorization · Lifecycle: Interoperation_
 
 Via data flow: Bluetooth pairing / GATT access
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
@@ -2384,7 +2574,7 @@ _Authorization · Authorization · Lifecycle: Manufacturing, Deployment_
 
 Via data flow: Bluetooth pairing / GATT access
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
@@ -2401,6 +2591,8 @@ A rogue endpoint, DNS hijack or malicious proxy can pose as Bluetooth stack (Blu
 
 _Authenticity, which includes integrity · Authentication_
 
+Path: Reached through E11
+
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
 **Recommended mitigations:**
@@ -2415,6 +2607,8 @@ _Tampering — violates Integrity_
 If an attacker can alter the binary, container image, dependency or configuration that Bluetooth stack (BlueZ / bluetoothd, root) runs, every other control inside it is void. Supply-chain and deployment paths are part of this element's attack surface.
 
 _Authenticity, which includes integrity · Code, data and execution integrity · Lifecycle: Supply chain_
+
+Path: Reached through E11
 
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
@@ -2431,6 +2625,8 @@ Bluetooth stack (BlueZ / bluetoothd, root) is built from components the manufact
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Supply chain_
 
+Path: Reached through E11
+
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
 **Recommended mitigations:**
@@ -2445,6 +2641,8 @@ _Repudiation — violates Non-repudiation_
 Actions taken by or through Bluetooth stack (BlueZ / bluetoothd, root) cannot be reconstructed. Neither abuse by a legitimate user nor the blast radius of a compromise can be established after the fact.
 
 _Authenticity, which includes integrity · Event detection and logging_
+
+Path: Reached through E11
 
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
@@ -2461,6 +2659,8 @@ A flood of requests, an expensive query, a large upload or a slow dependency can
 
 _Availability · Resiliency and recovery_
 
+Path: Reached through E11
+
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
 **Recommended mitigations:**
@@ -2476,6 +2676,8 @@ Stack traces, verbose errors, debug endpoints, over-broad API responses and deta
 
 _Confidentiality · Confidentiality · Lifecycle: Deployment_
 
+Path: Reached through E11
+
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
 **Recommended mitigations:**
@@ -2490,6 +2692,8 @@ _Information disclosure — violates Confidentiality_
 The keys are unique to the device but live in ordinary storage. Anyone with the device in their hands, a filesystem image or code execution in Bluetooth stack (BlueZ / bluetoothd, root) can copy them and impersonate this device from elsewhere.
 
 _Confidentiality · Cryptography · Lifecycle: Manufacturing_
+
+Path: Reached through E11
 
 **Controls already in place:** Nothing hardens it. bluetoothd runs as root over D-Bus, the controller is left discoverable, pairing is Just Works with no confirmation on the panel, and no allow-list limits which HID or GATT peer may connect — so hcitool, bluetoothctl and gatttool from any laptop in range all reach it.
 
@@ -2508,6 +2712,8 @@ _Tampering — violates Integrity_
 Whatever is presented to HL7 MLLP listener as an update is installed. Anyone who can reach the update path - a USB port, a service tool, a file share, a spoofed server - can replace the software, and every control implemented in that software goes with it.
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Maintenance and update_
+
+Path: Reached through E4, E7
 
 **Controls already in place:** Requires a properly MLLP-framed QRY^Q01 naming a valid MRN and NAKs the rest. But input SHAPE is not access control: no authentication, no TLS, no peer allow-list -> any HL7 speaker gets PHI, and MSH-3 leaks the BLE XOR key.
 
@@ -2529,6 +2735,8 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Hazardous situation (as modelled):** Discloses per-patient glucose results and the device serial to any HL7 speaker; wrong or leaked results can misinform a downstream clinical decision.  
 > Severity of harm: Minor — temporary injury, no professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-005
 
+Path: Reached through E4, E7
+
 **Controls already in place:** Requires a properly MLLP-framed QRY^Q01 naming a valid MRN and NAKs the rest. But input SHAPE is not access control: no authentication, no TLS, no peer allow-list -> any HL7 speaker gets PHI, and MSH-3 leaks the BLE XOR key.
 
 **Recommended mitigations:**
@@ -2549,6 +2757,8 @@ _Availability · Resiliency and recovery_
 > **Hazardous situation (as modelled):** Discloses per-patient glucose results and the device serial to any HL7 speaker; wrong or leaked results can misinform a downstream clinical decision.  
 > Severity of harm: Minor — temporary injury, no professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-005
 
+Path: Reached through E4, E7
+
 **Controls already in place:** Requires a properly MLLP-framed QRY^Q01 naming a valid MRN and NAKs the rest. But input SHAPE is not access control: no authentication, no TLS, no peer allow-list -> any HL7 speaker gets PHI, and MSH-3 leaks the BLE XOR key.
 
 **Recommended mitigations:**
@@ -2566,7 +2776,7 @@ _Authenticity, which includes integrity · Authentication · Lifecycle: Interope
 
 Via data flow: HL7 v2 query / result (MLLP)
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 
 **Controls already in place:** Requires a properly MLLP-framed QRY^Q01 naming a valid MRN and NAKs the rest. But input SHAPE is not access control: no authentication, no TLS, no peer allow-list -> any HL7 speaker gets PHI, and MSH-3 leaks the BLE XOR key.
 
@@ -2585,7 +2795,7 @@ _Authenticity, which includes integrity · Authentication · Lifecycle: Interope
 
 Via data flow: Rogue HL7 query
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E7 (DF-13, external attack surface)
 
 **Controls already in place:** Requires a properly MLLP-framed QRY^Q01 naming a valid MRN and NAKs the rest. But input SHAPE is not access control: no authentication, no TLS, no peer allow-list -> any HL7 speaker gets PHI, and MSH-3 leaks the BLE XOR key.
 
@@ -2604,7 +2814,7 @@ _Authorization · Authorization · Lifecycle: Interoperation_
 
 Via data flow: HL7 v2 query / result (MLLP)
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 
 **Controls already in place:** Requires a properly MLLP-framed QRY^Q01 naming a valid MRN and NAKs the rest. But input SHAPE is not access control: no authentication, no TLS, no peer allow-list -> any HL7 speaker gets PHI, and MSH-3 leaks the BLE XOR key.
 
@@ -2623,7 +2833,7 @@ _Authorization · Authorization · Lifecycle: Interoperation_
 
 Via data flow: Rogue HL7 query
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E7 (DF-13, external attack surface)
 
 **Controls already in place:** Requires a properly MLLP-framed QRY^Q01 naming a valid MRN and NAKs the rest. But input SHAPE is not access control: no authentication, no TLS, no peer allow-list -> any HL7 speaker gets PHI, and MSH-3 leaks the BLE XOR key.
 
@@ -2640,6 +2850,8 @@ Any party that can reach HL7 MLLP listener is treated as a legitimate caller. At
 
 _Authenticity, which includes integrity · Authentication_
 
+Path: Reached through E4, E7
+
 **Controls already in place:** Requires a properly MLLP-framed QRY^Q01 naming a valid MRN and NAKs the rest. But input SHAPE is not access control: no authentication, no TLS, no peer allow-list -> any HL7 speaker gets PHI, and MSH-3 leaks the BLE XOR key.
 
 **Recommended mitigations:**
@@ -2654,6 +2866,8 @@ _Tampering — violates Integrity_
 Input crossing into HL7 MLLP listener is not constrained to a known-good shape, so an attacker can bend the process into doing something else: injection into queries, commands or templates, deserialisation abuse, or corruption of the data it writes.
 
 _Authenticity, which includes integrity · Code, data and execution integrity_
+
+Path: Reached through E4, E7
 
 **Controls already in place:** Requires a properly MLLP-framed QRY^Q01 naming a valid MRN and NAKs the rest. But input SHAPE is not access control: no authentication, no TLS, no peer allow-list -> any HL7 speaker gets PHI, and MSH-3 leaks the BLE XOR key.
 
@@ -2670,6 +2884,8 @@ HL7 MLLP listener handles sensitive data without a robust access decision on eac
 
 _Authorization · Authorization_
 
+Path: Reached through E4, E7
+
 **Controls already in place:** Requires a properly MLLP-framed QRY^Q01 naming a valid MRN and NAKs the rest. But input SHAPE is not access control: no authentication, no TLS, no peer allow-list -> any HL7 speaker gets PHI, and MSH-3 leaks the BLE XOR key.
 
 **Recommended mitigations:**
@@ -2684,6 +2900,8 @@ _Elevation of privilege — violates Authorisation_
 Once a caller is inside, nothing distinguishes what they may do from what an administrator may do. A normal user can reach privileged functions simply by calling them.
 
 _Authorization · Authorization_
+
+Path: Reached through E4, E7
 
 **Controls already in place:** Requires a properly MLLP-framed QRY^Q01 naming a valid MRN and NAKs the rest. But input SHAPE is not access control: no authentication, no TLS, no peer allow-list -> any HL7 speaker gets PHI, and MSH-3 leaks the BLE XOR key.
 
@@ -2700,6 +2918,8 @@ A rogue endpoint, DNS hijack or malicious proxy can pose as HL7 MLLP listener. C
 
 _Authenticity, which includes integrity · Authentication_
 
+Path: Reached through E4, E7
+
 **Controls already in place:** Requires a properly MLLP-framed QRY^Q01 naming a valid MRN and NAKs the rest. But input SHAPE is not access control: no authentication, no TLS, no peer allow-list -> any HL7 speaker gets PHI, and MSH-3 leaks the BLE XOR key.
 
 **Recommended mitigations:**
@@ -2714,6 +2934,8 @@ _Tampering — violates Integrity_
 If an attacker can alter the binary, container image, dependency or configuration that HL7 MLLP listener runs, every other control inside it is void. Supply-chain and deployment paths are part of this element's attack surface.
 
 _Authenticity, which includes integrity · Code, data and execution integrity · Lifecycle: Supply chain_
+
+Path: Reached through E4, E7
 
 **Controls already in place:** Requires a properly MLLP-framed QRY^Q01 naming a valid MRN and NAKs the rest. But input SHAPE is not access control: no authentication, no TLS, no peer allow-list -> any HL7 speaker gets PHI, and MSH-3 leaks the BLE XOR key.
 
@@ -2730,6 +2952,8 @@ Actions taken by or through HL7 MLLP listener cannot be reconstructed. Neither a
 
 _Authenticity, which includes integrity · Event detection and logging_
 
+Path: Reached through E4, E7
+
 **Controls already in place:** Requires a properly MLLP-framed QRY^Q01 naming a valid MRN and NAKs the rest. But input SHAPE is not access control: no authentication, no TLS, no peer allow-list -> any HL7 speaker gets PHI, and MSH-3 leaks the BLE XOR key.
 
 **Recommended mitigations:**
@@ -2745,6 +2969,8 @@ A flood of requests, an expensive query, a large upload or a slow dependency can
 
 _Availability · Resiliency and recovery_
 
+Path: Reached through E4, E7
+
 **Controls already in place:** Requires a properly MLLP-framed QRY^Q01 naming a valid MRN and NAKs the rest. But input SHAPE is not access control: no authentication, no TLS, no peer allow-list -> any HL7 speaker gets PHI, and MSH-3 leaks the BLE XOR key.
 
 **Recommended mitigations:**
@@ -2759,6 +2985,8 @@ _Information disclosure — violates Confidentiality_
 Stack traces, verbose errors, debug endpoints, over-broad API responses and detailed timing all hand an attacker internal detail about HL7 MLLP listener - versions, paths, schema, and whether a given account exists.
 
 _Confidentiality · Confidentiality · Lifecycle: Deployment_
+
+Path: Reached through E4, E7
 
 **Controls already in place:** Requires a properly MLLP-framed QRY^Q01 naming a valid MRN and NAKs the rest. But input SHAPE is not access control: no authentication, no TLS, no peer allow-list -> any HL7 speaker gets PHI, and MSH-3 leaks the BLE XOR key.
 
@@ -3003,6 +3231,8 @@ Whatever is presented to Bedside kiosk (Chromium / matchbox on DSI panel) as an 
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Maintenance and update_
 
+Path: Reached through E3, E13
+
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
 **Recommended mitigations:**
@@ -3023,6 +3253,8 @@ _Authenticity, which includes integrity · Authentication_
 > **Hazardous situation (as modelled):** The bedside display is a clinician's at-a-glance view of glucose and alarms; if it is unlocked, frozen or shows the wrong patient, a low can be missed at the bedside.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-008
 
+Path: Reached through E3, E13
+
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
 **Recommended mitigations:**
@@ -3042,6 +3274,8 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A genuine deteriorating-patient alarm never reaches anyone, or false alarms are injected — driving alarm fatigue, desensitisation and unnecessary intervention.  
 > **Hazardous situation (as modelled):** The bedside display is a clinician's at-a-glance view of glucose and alarms; if it is unlocked, frozen or shows the wrong patient, a low can be missed at the bedside.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-008
+
+Path: Reached through E3, E13
 
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
@@ -3064,6 +3298,8 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Hazardous situation (as modelled):** The bedside display is a clinician's at-a-glance view of glucose and alarms; if it is unlocked, frozen or shows the wrong patient, a low can be missed at the bedside.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-008
 
+Path: Reached through E3, E13
+
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
 **Recommended mitigations:**
@@ -3083,6 +3319,8 @@ _Availability · Resiliency and recovery_
 > **Harm:** Deterioration goes unnoticed because nobody was alerted in time, or the alert that mattered was lost among false ones.  
 > **Hazardous situation (as modelled):** The bedside display is a clinician's at-a-glance view of glucose and alarms; if it is unlocked, frozen or shows the wrong patient, a low can be missed at the bedside.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-008
+
+Path: Reached through E3, E13
 
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
@@ -3105,6 +3343,8 @@ _Availability · Resiliency and recovery_
 > **Hazardous situation (as modelled):** The bedside display is a clinician's at-a-glance view of glucose and alarms; if it is unlocked, frozen or shows the wrong patient, a low can be missed at the bedside.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-008
 
+Path: Reached through E3, E13
+
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
 **Recommended mitigations:**
@@ -3122,7 +3362,7 @@ _Authenticity, which includes integrity · Authentication · Lifecycle: Interope
 
 Via data flow: Bedside interaction
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
@@ -3144,6 +3384,8 @@ _Authenticity, which includes integrity · Event detection and logging_
 > **Hazardous situation (as modelled):** The bedside display is a clinician's at-a-glance view of glucose and alarms; if it is unlocked, frozen or shows the wrong patient, a low can be missed at the bedside.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-008
 
+Path: Reached through E3, E13
+
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
 **Recommended mitigations:**
@@ -3164,6 +3406,8 @@ _Availability · Resiliency and recovery_
 > **Hazardous situation (as modelled):** The bedside display is a clinician's at-a-glance view of glucose and alarms; if it is unlocked, frozen or shows the wrong patient, a low can be missed at the bedside.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-008
 
+Path: Reached through E3, E13
+
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
 **Recommended mitigations:**
@@ -3181,7 +3425,7 @@ _Authorization · Authorization · Lifecycle: Interoperation_
 
 Via data flow: Bedside interaction
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
@@ -3197,6 +3441,8 @@ _Spoofing — violates Authentication_
 Any party that can reach Bedside kiosk (Chromium / matchbox on DSI panel) is treated as a legitimate caller. Attackers can invoke its functions directly, bypassing whatever front end normally sits in front of it.
 
 _Authenticity, which includes integrity · Authentication_
+
+Path: Reached through E3, E13
 
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
@@ -3215,6 +3461,8 @@ _Authenticity, which includes integrity · Authentication · Lifecycle: Interope
 
 Via data flow: Touch input / rendered display
 
+Path: Travels on DF-19
+
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
 **Recommended mitigations:**
@@ -3232,6 +3480,8 @@ _Authenticity, which includes integrity · Authentication · Lifecycle: Interope
 
 Via data flow: Paired HID input
 
+Path: Travels on E13 (DF-21, internal attack surface)
+
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
 **Recommended mitigations:**
@@ -3246,6 +3496,8 @@ _Tampering — violates Integrity_
 Input crossing into Bedside kiosk (Chromium / matchbox on DSI panel) is not constrained to a known-good shape, so an attacker can bend the process into doing something else: injection into queries, commands or templates, deserialisation abuse, or corruption of the data it writes.
 
 _Authenticity, which includes integrity · Code, data and execution integrity_
+
+Path: Reached through E3, E13
 
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
@@ -3262,6 +3514,8 @@ Bedside kiosk (Chromium / matchbox on DSI panel) handles sensitive data without 
 
 _Authorization · Authorization_
 
+Path: Reached through E3, E13
+
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
 **Recommended mitigations:**
@@ -3277,6 +3531,8 @@ Once a caller is inside, nothing distinguishes what they may do from what an adm
 
 _Authorization · Authorization_
 
+Path: Reached through E3, E13
+
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
 **Recommended mitigations:**
@@ -3291,6 +3547,8 @@ _Elevation of privilege — violates Authorisation_
 Vulnerabilities in the software behind Bedside kiosk (Chromium / matchbox on DSI panel) will keep being published and will never be patched upstream. Each one is a ready-made way into the device for anyone who reads the advisory.
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Supply chain, Maintenance and update_
+
+Path: Reached through E3, E13
 
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
@@ -3309,6 +3567,8 @@ _Authorization · Authorization · Lifecycle: Manufacturing, Deployment_
 
 Via data flow: Paired HID input
 
+Path: Travels on E13 (DF-21, internal attack surface)
+
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
 **Recommended mitigations:**
@@ -3323,6 +3583,8 @@ _Spoofing — violates Authentication_
 A rogue endpoint, DNS hijack or malicious proxy can pose as Bedside kiosk (Chromium / matchbox on DSI panel). Callers would hand credentials and data to the impostor and receive attacker-controlled responses.
 
 _Authenticity, which includes integrity · Authentication_
+
+Path: Reached through E3, E13
 
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
@@ -3339,6 +3601,8 @@ If an attacker can alter the binary, container image, dependency or configuratio
 
 _Authenticity, which includes integrity · Code, data and execution integrity · Lifecycle: Supply chain_
 
+Path: Reached through E3, E13
+
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
 **Recommended mitigations:**
@@ -3353,6 +3617,8 @@ _Tampering — violates Integrity_
 Bedside kiosk (Chromium / matchbox on DSI panel) is built from components the manufacturer did not write, but nothing here ties it to a software bill of materials. When a vulnerability is published in one of those components, nobody can say whether this device is affected.
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Supply chain_
+
+Path: Reached through E3, E13
 
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
@@ -3369,6 +3635,8 @@ Actions taken by or through Bedside kiosk (Chromium / matchbox on DSI panel) can
 
 _Authenticity, which includes integrity · Event detection and logging_
 
+Path: Reached through E3, E13
+
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
 **Recommended mitigations:**
@@ -3384,6 +3652,8 @@ A flood of requests, an expensive query, a large upload or a slow dependency can
 
 _Availability · Resiliency and recovery_
 
+Path: Reached through E3, E13
+
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
 **Recommended mitigations:**
@@ -3398,6 +3668,8 @@ _Information disclosure — violates Confidentiality_
 Stack traces, verbose errors, debug endpoints, over-broad API responses and detailed timing all hand an attacker internal detail about Bedside kiosk (Chromium / matchbox on DSI panel) - versions, paths, schema, and whether a given account exists.
 
 _Confidentiality · Confidentiality · Lifecycle: Deployment_
+
+Path: Reached through E3, E13
 
 **Controls already in place:** PIN check is server-side now (not in the page source). But /kiosk/unlock has no rate limit, lockout or delay -> all 10,000 four-digit PINs in seconds, and it returns the flag with no session.
 
@@ -3417,6 +3689,8 @@ _Tampering — violates Integrity_
 Whatever is presented to Touchscreen HMI (DSI panel + libinput) as an update is installed. Anyone who can reach the update path - a USB port, a service tool, a file share, a spoofed server - can replace the software, and every control implemented in that software goes with it.
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Maintenance and update_
+
+Path: Reached through E12
 
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
@@ -3438,6 +3712,8 @@ _Authenticity, which includes integrity · Authentication_
 > **Hazardous situation (as modelled):** This panel is where a hypo alarm is seen at the bedside. Left on another screen, frozen, dimmed, unlocked by PIN guessing or driven by an injected input device, the alarm is annunciated to nobody and the low is missed. It also shows the patient's name and readings to whoever is standing in the bay.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-012
 
+Path: Reached through E12
+
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
 **Recommended mitigations:**
@@ -3457,6 +3733,8 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A genuine deteriorating-patient alarm never reaches anyone, or false alarms are injected — driving alarm fatigue, desensitisation and unnecessary intervention.  
 > **Hazardous situation (as modelled):** This panel is where a hypo alarm is seen at the bedside. Left on another screen, frozen, dimmed, unlocked by PIN guessing or driven by an injected input device, the alarm is annunciated to nobody and the low is missed. It also shows the patient's name and readings to whoever is standing in the bay.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-012
+
+Path: Reached through E12
 
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
@@ -3479,6 +3757,8 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Hazardous situation (as modelled):** This panel is where a hypo alarm is seen at the bedside. Left on another screen, frozen, dimmed, unlocked by PIN guessing or driven by an injected input device, the alarm is annunciated to nobody and the low is missed. It also shows the patient's name and readings to whoever is standing in the bay.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-012
 
+Path: Reached through E12
+
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
 **Recommended mitigations:**
@@ -3498,6 +3778,8 @@ _Availability · Resiliency and recovery_
 > **Harm:** Deterioration goes unnoticed because nobody was alerted in time, or the alert that mattered was lost among false ones.  
 > **Hazardous situation (as modelled):** This panel is where a hypo alarm is seen at the bedside. Left on another screen, frozen, dimmed, unlocked by PIN guessing or driven by an injected input device, the alarm is annunciated to nobody and the low is missed. It also shows the patient's name and readings to whoever is standing in the bay.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-012
+
+Path: Reached through E12
 
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
@@ -3520,6 +3802,8 @@ _Availability · Resiliency and recovery_
 > **Hazardous situation (as modelled):** This panel is where a hypo alarm is seen at the bedside. Left on another screen, frozen, dimmed, unlocked by PIN guessing or driven by an injected input device, the alarm is annunciated to nobody and the low is missed. It also shows the patient's name and readings to whoever is standing in the bay.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-012
 
+Path: Reached through E12
+
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
 **Recommended mitigations:**
@@ -3539,6 +3823,8 @@ _Authenticity, which includes integrity · Event detection and logging_
 > **Harm:** After an adverse event it cannot be established whether the alarm system worked, so a systemic alarm failure stays invisible and uncorrected.  
 > **Hazardous situation (as modelled):** This panel is where a hypo alarm is seen at the bedside. Left on another screen, frozen, dimmed, unlocked by PIN guessing or driven by an injected input device, the alarm is annunciated to nobody and the low is missed. It also shows the patient's name and readings to whoever is standing in the bay.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-012
+
+Path: Reached through E12
 
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
@@ -3560,6 +3846,8 @@ _Availability · Resiliency and recovery_
 > **Hazardous situation (as modelled):** This panel is where a hypo alarm is seen at the bedside. Left on another screen, frozen, dimmed, unlocked by PIN guessing or driven by an injected input device, the alarm is annunciated to nobody and the low is missed. It also shows the patient's name and readings to whoever is standing in the bay.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-012
 
+Path: Reached through E12
+
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
 **Recommended mitigations:**
@@ -3574,6 +3862,8 @@ _Spoofing — violates Authentication_
 Any party that can reach Touchscreen HMI (DSI panel + libinput) is treated as a legitimate caller. Attackers can invoke its functions directly, bypassing whatever front end normally sits in front of it.
 
 _Authenticity, which includes integrity · Authentication_
+
+Path: Reached through E12
 
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
@@ -3592,7 +3882,7 @@ _Authenticity, which includes integrity · Authentication · Lifecycle: Interope
 
 Via data flow: Unattended panel use
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E12 (DF-18, external attack surface)
 
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
@@ -3609,6 +3899,8 @@ Input crossing into Touchscreen HMI (DSI panel + libinput) is not constrained to
 
 _Authenticity, which includes integrity · Code, data and execution integrity_
 
+Path: Reached through E12
+
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
 **Recommended mitigations:**
@@ -3624,6 +3916,8 @@ Touchscreen HMI (DSI panel + libinput) handles sensitive data without a robust a
 
 _Authorization · Authorization_
 
+Path: Reached through E12
+
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
 **Recommended mitigations:**
@@ -3638,6 +3932,8 @@ _Elevation of privilege — violates Authorisation_
 Once a caller is inside, nothing distinguishes what they may do from what an administrator may do. A normal user can reach privileged functions simply by calling them.
 
 _Authorization · Authorization_
+
+Path: Reached through E12
 
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
@@ -3656,7 +3952,7 @@ _Authorization · Authorization · Lifecycle: Interoperation_
 
 Via data flow: Unattended panel use
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E12 (DF-18, external attack surface)
 
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
@@ -3673,6 +3969,8 @@ A rogue endpoint, DNS hijack or malicious proxy can pose as Touchscreen HMI (DSI
 
 _Authenticity, which includes integrity · Authentication_
 
+Path: Reached through E12
+
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
 **Recommended mitigations:**
@@ -3687,6 +3985,8 @@ _Tampering — violates Integrity_
 If an attacker can alter the binary, container image, dependency or configuration that Touchscreen HMI (DSI panel + libinput) runs, every other control inside it is void. Supply-chain and deployment paths are part of this element's attack surface.
 
 _Authenticity, which includes integrity · Code, data and execution integrity · Lifecycle: Supply chain_
+
+Path: Reached through E12
 
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
@@ -3703,6 +4003,8 @@ Touchscreen HMI (DSI panel + libinput) is built from components the manufacturer
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Supply chain_
 
+Path: Reached through E12
+
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
 **Recommended mitigations:**
@@ -3717,6 +4019,8 @@ _Repudiation — violates Non-repudiation_
 Actions taken by or through Touchscreen HMI (DSI panel + libinput) cannot be reconstructed. Neither abuse by a legitimate user nor the blast radius of a compromise can be established after the fact.
 
 _Authenticity, which includes integrity · Event detection and logging_
+
+Path: Reached through E12
 
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
@@ -3733,6 +4037,8 @@ A flood of requests, an expensive query, a large upload or a slow dependency can
 
 _Availability · Resiliency and recovery_
 
+Path: Reached through E12
+
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
 **Recommended mitigations:**
@@ -3747,6 +4053,8 @@ _Information disclosure — violates Confidentiality_
 Stack traces, verbose errors, debug endpoints, over-broad API responses and detailed timing all hand an attacker internal detail about Touchscreen HMI (DSI panel + libinput) - versions, paths, schema, and whether a given account exists.
 
 _Confidentiality · Confidentiality · Lifecycle: Deployment_
+
+Path: Reached through E12
 
 **Controls already in place:** None worth the name. The panel has no screen lock and no inactivity timeout, so any touch goes straight into the kiosk; long-press and multi-touch still reach the Chromium context menu and the on-screen keyboard, which makes the panel a general purpose input device rather than a fixed display.
 
@@ -3771,7 +4079,7 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A clinician diagnoses or treats on wrong data: missed condition, unnecessary treatment, or the right treatment given to the wrong patient.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: not set · Safety file: SEC-HAZ-002
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E2 (DF-2, external attack surface)
 
 **Recommended mitigations:**
 - Bind clinical data to patient identity cryptographically and verify it at the point of display.
@@ -3790,7 +4098,7 @@ _Availability · Resiliency and recovery_
 > **Harm:** Treatment is delayed, or a decision is made without information that was available yesterday.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: not set · Safety file: SEC-HAZ-002
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E2 (DF-2, external attack surface)
 
 **Recommended mitigations:**
 - Define the downtime procedure and make sure clinicians have practised it.
@@ -3805,7 +4113,7 @@ The flow is not cryptographically protected, so anyone positioned on the path - 
 
 _Authenticity, which includes integrity · Cryptography_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E2 (DF-2, external attack surface)
 
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
@@ -3820,7 +4128,7 @@ A command recorded from this flow is still valid when it is sent again. An attac
 
 _Authenticity, which includes integrity · Authentication_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E2 (DF-2, external attack surface)
 
 **Recommended mitigations:**
 - Bind each command to a session and a nonce or monotonic counter, and reject anything already seen.
@@ -3835,7 +4143,7 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E2 (DF-2, external attack surface)
 
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
@@ -3850,7 +4158,7 @@ The flow crosses a trust boundary with only hop-by-hop protection. Any intermedi
 
 _Authenticity, which includes integrity · Authentication · Lifecycle: Interoperation_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E2 (DF-2, external attack surface)
 
 **Recommended mitigations:**
 - Sign messages or use a MAC so the receiver can verify the original sender.
@@ -3865,7 +4173,7 @@ This flow moves sensitive data across the trust boundary "Untrusted lab network 
 
 _Confidentiality · Confidentiality · Lifecycle: Interoperation_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E2 (DF-2, external attack surface)
 
 **Recommended mitigations:**
 - Minimise the payload: send identifiers or aggregates instead of full records where possible.
@@ -3880,7 +4188,7 @@ The flow crosses into untrusted territory with no throttling, so an attacker can
 
 _Availability · Resiliency and recovery_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E2 (DF-2, external attack surface)
 
 **Recommended mitigations:**
 - Rate limit per identity and per source at the boundary, before the expensive work happens.
@@ -3895,7 +4203,7 @@ If this flow stops working - the far side is down, slow, rate limiting you, or t
 
 _Availability · Resiliency and recovery_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E2 (DF-2, external attack surface)
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -3918,7 +4226,7 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A genuine deteriorating-patient alarm never reaches anyone, or false alarms are injected — driving alarm fatigue, desensitisation and unnecessary intervention.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: not set · Safety file: SEC-HAZ-008
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 
 **Recommended mitigations:**
 - Protect alarm limits and escalation configuration with integrity checks; treat a change to them as a clinical event, not a setting.
@@ -3938,7 +4246,7 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A clinician diagnoses or treats on wrong data: missed condition, unnecessary treatment, or the right treatment given to the wrong patient.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: not set · Safety file: SEC-HAZ-008
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 
 **Recommended mitigations:**
 - Bind clinical data to patient identity cryptographically and verify it at the point of display.
@@ -3957,7 +4265,7 @@ _Availability · Resiliency and recovery_
 > **Harm:** Deterioration goes unnoticed because nobody was alerted in time, or the alert that mattered was lost among false ones.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: not set · Safety file: SEC-HAZ-008
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 
 **Recommended mitigations:**
 - Set and verify a maximum alarm annunciation delay end to end; monitor it in service.
@@ -3977,7 +4285,7 @@ _Availability · Resiliency and recovery_
 > **Harm:** Treatment is delayed, or a decision is made without information that was available yesterday.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: not set · Safety file: SEC-HAZ-008
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 
 **Recommended mitigations:**
 - Define the downtime procedure and make sure clinicians have practised it.
@@ -3992,7 +4300,7 @@ The flow is not cryptographically protected, so anyone positioned on the path - 
 
 _Authenticity, which includes integrity · Cryptography_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
@@ -4007,7 +4315,7 @@ A command recorded from this flow is still valid when it is sent again. An attac
 
 _Authenticity, which includes integrity · Authentication_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 
 **Recommended mitigations:**
 - Bind each command to a session and a nonce or monotonic counter, and reject anything already seen.
@@ -4022,7 +4330,7 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
@@ -4037,7 +4345,7 @@ The flow crosses a trust boundary with only hop-by-hop protection. Any intermedi
 
 _Authenticity, which includes integrity · Authentication · Lifecycle: Interoperation_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 
 **Recommended mitigations:**
 - Sign messages or use a MAC so the receiver can verify the original sender.
@@ -4052,7 +4360,7 @@ This flow moves sensitive data across the trust boundary "Untrusted lab network 
 
 _Confidentiality · Confidentiality · Lifecycle: Interoperation_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 
 **Recommended mitigations:**
 - Minimise the payload: send identifiers or aggregates instead of full records where possible.
@@ -4067,7 +4375,7 @@ The flow crosses into untrusted territory with no throttling, so an attacker can
 
 _Availability · Resiliency and recovery_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 
 **Recommended mitigations:**
 - Rate limit per identity and per source at the boundary, before the expensive work happens.
@@ -4082,7 +4390,7 @@ If this flow stops working - the far side is down, slow, rate limiting you, or t
 
 _Availability · Resiliency and recovery_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -4101,6 +4409,8 @@ This path carries software, firmware or configuration that the receiver will run
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Maintenance and update_
 
+Path: Travels on E9 (DF-15, internal attack surface)
+
 **Recommended mitigations:**
 - Sign the code at the source and verify the signature on the device before it is installed or executed.
 - Treat the delivery path as untrusted from the update server to the device: transport security is an addition, not the control.
@@ -4113,6 +4423,8 @@ _Tampering — violates Integrity_
 The flow is not cryptographically protected, so anyone positioned on the path - a compromised hop, a rogue wifi access point, a malicious proxy - can modify requests and responses as they pass.
 
 _Authenticity, which includes integrity · Cryptography_
+
+Path: Travels on E9 (DF-15, internal attack surface)
 
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
@@ -4127,6 +4439,8 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
+Path: Travels on E9 (DF-15, internal attack surface)
+
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
@@ -4139,6 +4453,8 @@ _Denial of service — violates Availability_
 If this flow stops working - the far side is down, slow, rate limiting you, or the certificate expires - what happens to the caller? Silent hangs propagate outages far beyond the failed component.
 
 _Availability · Resiliency and recovery_
+
+Path: Travels on E9 (DF-15, internal attack surface)
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -4157,7 +4473,7 @@ This path carries software, firmware or configuration that the receiver will run
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Maintenance and update_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 
 **Recommended mitigations:**
 - Sign the code at the source and verify the signature on the device before it is installed or executed.
@@ -4172,7 +4488,7 @@ The flow is not cryptographically protected, so anyone positioned on the path - 
 
 _Authenticity, which includes integrity · Cryptography_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
@@ -4187,7 +4503,7 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
@@ -4202,7 +4518,7 @@ The flow crosses a trust boundary with only hop-by-hop protection. Any intermedi
 
 _Authenticity, which includes integrity · Authentication · Lifecycle: Interoperation_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 
 **Recommended mitigations:**
 - Sign messages or use a MAC so the receiver can verify the original sender.
@@ -4217,7 +4533,7 @@ This flow moves sensitive data across the trust boundary "GlucoSense CGM-3000 ap
 
 _Confidentiality · Confidentiality · Lifecycle: Interoperation_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 
 **Recommended mitigations:**
 - Minimise the payload: send identifiers or aggregates instead of full records where possible.
@@ -4232,7 +4548,7 @@ Bulk copies of sensitive data made by hand or over a file share tend to escape a
 
 _Confidentiality · Confidentiality_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 
 **Recommended mitigations:**
 - Replace manual transfer with an authenticated, logged interface.
@@ -4247,7 +4563,7 @@ The flow crosses into untrusted territory with no throttling, so an attacker can
 
 _Availability · Resiliency and recovery_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 
 **Recommended mitigations:**
 - Rate limit per identity and per source at the boundary, before the expensive work happens.
@@ -4262,7 +4578,7 @@ If this flow stops working - the far side is down, slow, rate limiting you, or t
 
 _Availability · Resiliency and recovery_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -4281,7 +4597,7 @@ This path carries software, firmware or configuration that the receiver will run
 
 _Secure and timely updatability and patchability · Firmware and software updates · Lifecycle: Maintenance and update_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Host OS / root (SSH)
+Path: Crosses TB-2, TB-3 via E15 (DF-23, internal attack surface)
 
 **Recommended mitigations:**
 - Sign the code at the source and verify the signature on the device before it is installed or executed.
@@ -4296,7 +4612,7 @@ The flow is not cryptographically protected, so anyone positioned on the path - 
 
 _Authenticity, which includes integrity · Cryptography_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Host OS / root (SSH)
+Path: Crosses TB-2, TB-3 via E15 (DF-23, internal attack surface)
 
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
@@ -4311,7 +4627,7 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Host OS / root (SSH)
+Path: Crosses TB-2, TB-3 via E15 (DF-23, internal attack surface)
 
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
@@ -4326,7 +4642,7 @@ The flow crosses a trust boundary with only hop-by-hop protection. Any intermedi
 
 _Authenticity, which includes integrity · Authentication · Lifecycle: Interoperation_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Host OS / root (SSH)
+Path: Crosses TB-2, TB-3 via E15 (DF-23, internal attack surface)
 
 **Recommended mitigations:**
 - Sign messages or use a MAC so the receiver can verify the original sender.
@@ -4341,7 +4657,7 @@ This flow moves sensitive data across the trust boundary "GlucoSense CGM-3000 ap
 
 _Confidentiality · Confidentiality · Lifecycle: Interoperation_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Host OS / root (SSH)
+Path: Crosses TB-2, TB-3 via E15 (DF-23, internal attack surface)
 
 **Recommended mitigations:**
 - Minimise the payload: send identifiers or aggregates instead of full records where possible.
@@ -4356,7 +4672,7 @@ Bulk copies of sensitive data made by hand or over a file share tend to escape a
 
 _Confidentiality · Confidentiality_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Host OS / root (SSH)
+Path: Crosses TB-2, TB-3 via E15 (DF-23, internal attack surface)
 
 **Recommended mitigations:**
 - Replace manual transfer with an authenticated, logged interface.
@@ -4371,7 +4687,7 @@ The flow crosses into untrusted territory with no throttling, so an attacker can
 
 _Availability · Resiliency and recovery_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Host OS / root (SSH)
+Path: Crosses TB-2, TB-3 via E15 (DF-23, internal attack surface)
 
 **Recommended mitigations:**
 - Rate limit per identity and per source at the boundary, before the expensive work happens.
@@ -4386,7 +4702,7 @@ If this flow stops working - the far side is down, slow, rate limiting you, or t
 
 _Availability · Resiliency and recovery_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Host OS / root (SSH)
+Path: Crosses TB-2, TB-3 via E15 (DF-23, internal attack surface)
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -4409,7 +4725,7 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A clinician diagnoses or treats on wrong data: missed condition, unnecessary treatment, or the right treatment given to the wrong patient.  
 > Severity of harm: Minor — temporary injury, no professional intervention · Software safety class: not set · Safety file: SEC-HAZ-005
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 
 **Recommended mitigations:**
 - Bind clinical data to patient identity cryptographically and verify it at the point of display.
@@ -4428,7 +4744,7 @@ _Availability · Resiliency and recovery_
 > **Harm:** Treatment is delayed, or a decision is made without information that was available yesterday.  
 > Severity of harm: Minor — temporary injury, no professional intervention · Software safety class: not set · Safety file: SEC-HAZ-005
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 
 **Recommended mitigations:**
 - Define the downtime procedure and make sure clinicians have practised it.
@@ -4443,7 +4759,7 @@ The flow is not cryptographically protected, so anyone positioned on the path - 
 
 _Authenticity, which includes integrity · Cryptography_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
@@ -4458,7 +4774,7 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
@@ -4473,7 +4789,7 @@ The flow crosses a trust boundary with only hop-by-hop protection. Any intermedi
 
 _Authenticity, which includes integrity · Authentication · Lifecycle: Interoperation_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 
 **Recommended mitigations:**
 - Sign messages or use a MAC so the receiver can verify the original sender.
@@ -4488,7 +4804,7 @@ This flow moves sensitive data across the trust boundary "Untrusted lab network 
 
 _Confidentiality · Confidentiality · Lifecycle: Interoperation_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 
 **Recommended mitigations:**
 - Minimise the payload: send identifiers or aggregates instead of full records where possible.
@@ -4503,7 +4819,7 @@ The flow crosses into untrusted territory with no throttling, so an attacker can
 
 _Availability · Resiliency and recovery_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 
 **Recommended mitigations:**
 - Rate limit per identity and per source at the boundary, before the expensive work happens.
@@ -4518,7 +4834,7 @@ If this flow stops working - the far side is down, slow, rate limiting you, or t
 
 _Availability · Resiliency and recovery_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -4541,6 +4857,8 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A genuine deteriorating-patient alarm never reaches anyone, or false alarms are injected — driving alarm fatigue, desensitisation and unnecessary intervention.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: not set · Safety file: SEC-HAZ-008
 
+Path: Travels on DF-11
+
 **Recommended mitigations:**
 - Protect alarm limits and escalation configuration with integrity checks; treat a change to them as a clinical event, not a setting.
 - Sign alarm messages so a receiver can prove the alarm came from the device that raised it.
@@ -4559,6 +4877,8 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A clinician diagnoses or treats on wrong data: missed condition, unnecessary treatment, or the right treatment given to the wrong patient.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: not set · Safety file: SEC-HAZ-008
 
+Path: Travels on DF-11
+
 **Recommended mitigations:**
 - Bind clinical data to patient identity cryptographically and verify it at the point of display.
 - Sign results at the source; verify signatures before a result is used clinically.
@@ -4575,6 +4895,8 @@ _Availability · Resiliency and recovery_
 > **Patient safety — SEC-HAZ-065 · Generates, carries or displays alarms**  
 > **Harm:** Deterioration goes unnoticed because nobody was alerted in time, or the alert that mattered was lost among false ones.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: not set · Safety file: SEC-HAZ-008
+
+Path: Travels on DF-11
 
 **Recommended mitigations:**
 - Set and verify a maximum alarm annunciation delay end to end; monitor it in service.
@@ -4594,6 +4916,8 @@ _Availability · Resiliency and recovery_
 > **Harm:** Treatment is delayed, or a decision is made without information that was available yesterday.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: not set · Safety file: SEC-HAZ-008
 
+Path: Travels on DF-11
+
 **Recommended mitigations:**
 - Define the downtime procedure and make sure clinicians have practised it.
 - Keep an independent, offline-capable copy of data needed for urgent care.
@@ -4606,6 +4930,8 @@ _Tampering — violates Integrity_
 The flow is not cryptographically protected, so anyone positioned on the path - a compromised hop, a rogue wifi access point, a malicious proxy - can modify requests and responses as they pass.
 
 _Authenticity, which includes integrity · Cryptography_
+
+Path: Travels on DF-11
 
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
@@ -4620,6 +4946,8 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
+Path: Travels on DF-11
+
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
@@ -4632,6 +4960,8 @@ _Denial of service — violates Availability_
 If this flow stops working - the far side is down, slow, rate limiting you, or the certificate expires - what happens to the caller? Silent hangs propagate outages far beyond the failed component.
 
 _Availability · Resiliency and recovery_
+
+Path: Travels on DF-11
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -4654,7 +4984,7 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A clinician diagnoses or treats on wrong data: missed condition, unnecessary treatment, or the right treatment given to the wrong patient.  
 > Severity of harm: Minor — temporary injury, no professional intervention · Software safety class: not set · Safety file: SEC-HAZ-007
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-12
 
 **Recommended mitigations:**
 - Bind clinical data to patient identity cryptographically and verify it at the point of display.
@@ -4673,7 +5003,7 @@ _Availability · Resiliency and recovery_
 > **Harm:** Treatment is delayed, or a decision is made without information that was available yesterday.  
 > Severity of harm: Minor — temporary injury, no professional intervention · Software safety class: not set · Safety file: SEC-HAZ-007
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-12
 
 **Recommended mitigations:**
 - Define the downtime procedure and make sure clinicians have practised it.
@@ -4688,7 +5018,7 @@ The flow is not cryptographically protected, so anyone positioned on the path - 
 
 _Authenticity, which includes integrity · Cryptography_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-12
 
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
@@ -4703,7 +5033,7 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-12
 
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
@@ -4718,7 +5048,7 @@ The flow crosses a trust boundary with only hop-by-hop protection. Any intermedi
 
 _Authenticity, which includes integrity · Authentication · Lifecycle: Interoperation_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-12
 
 **Recommended mitigations:**
 - Sign messages or use a MAC so the receiver can verify the original sender.
@@ -4733,7 +5063,7 @@ Pairing and link encryption are the only protection on this flow. A weakness in 
 
 _Authenticity, which includes integrity · Cryptography · Lifecycle: Interoperation_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-12
 
 **Recommended mitigations:**
 - Add application-layer authentication and integrity beneath the link, so the payload is protected whatever happens to the radio protocol.
@@ -4748,7 +5078,7 @@ This flow moves sensitive data across the trust boundary "Untrusted lab network 
 
 _Confidentiality · Confidentiality · Lifecycle: Interoperation_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-12
 
 **Recommended mitigations:**
 - Minimise the payload: send identifiers or aggregates instead of full records where possible.
@@ -4763,7 +5093,7 @@ The flow crosses into untrusted territory with no throttling, so an attacker can
 
 _Availability · Resiliency and recovery_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-12
 
 **Recommended mitigations:**
 - Rate limit per identity and per source at the boundary, before the expensive work happens.
@@ -4778,7 +5108,7 @@ If this flow stops working - the far side is down, slow, rate limiting you, or t
 
 _Availability · Resiliency and recovery_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via DF-12
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -4801,6 +5131,8 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A genuine deteriorating-patient alarm never reaches anyone, or false alarms are injected — driving alarm fatigue, desensitisation and unnecessary intervention.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-012
 
+Path: Travels on DF-19
+
 **Recommended mitigations:**
 - Protect alarm limits and escalation configuration with integrity checks; treat a change to them as a clinical event, not a setting.
 - Sign alarm messages so a receiver can prove the alarm came from the device that raised it.
@@ -4819,6 +5151,8 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A clinician diagnoses or treats on wrong data: missed condition, unnecessary treatment, or the right treatment given to the wrong patient.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-012
 
+Path: Travels on DF-19
+
 **Recommended mitigations:**
 - Bind clinical data to patient identity cryptographically and verify it at the point of display.
 - Sign results at the source; verify signatures before a result is used clinically.
@@ -4835,6 +5169,8 @@ _Availability · Resiliency and recovery_
 > **Patient safety — SEC-HAZ-071 · Generates, carries or displays alarms**  
 > **Harm:** Deterioration goes unnoticed because nobody was alerted in time, or the alert that mattered was lost among false ones.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-012
+
+Path: Travels on DF-19
 
 **Recommended mitigations:**
 - Set and verify a maximum alarm annunciation delay end to end; monitor it in service.
@@ -4854,6 +5190,8 @@ _Availability · Resiliency and recovery_
 > **Harm:** Treatment is delayed, or a decision is made without information that was available yesterday.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-012
 
+Path: Travels on DF-19
+
 **Recommended mitigations:**
 - Define the downtime procedure and make sure clinicians have practised it.
 - Keep an independent, offline-capable copy of data needed for urgent care.
@@ -4866,6 +5204,8 @@ _Tampering — violates Integrity_
 The flow is not cryptographically protected, so anyone positioned on the path - a compromised hop, a rogue wifi access point, a malicious proxy - can modify requests and responses as they pass.
 
 _Authenticity, which includes integrity · Cryptography_
+
+Path: Travels on DF-19
 
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
@@ -4880,6 +5220,8 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
+Path: Travels on DF-19
+
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
@@ -4892,6 +5234,8 @@ _Denial of service — violates Availability_
 If this flow stops working - the far side is down, slow, rate limiting you, or the certificate expires - what happens to the caller? Silent hangs propagate outages far beyond the failed component.
 
 _Availability · Resiliency and recovery_
+
+Path: Travels on DF-19
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -4914,6 +5258,8 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 > **Harm:** A genuine deteriorating-patient alarm never reaches anyone, or false alarms are injected — driving alarm fatigue, desensitisation and unnecessary intervention.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-011
 
+Path: Travels on E13 (DF-21, internal attack surface)
+
 **Recommended mitigations:**
 - Protect alarm limits and escalation configuration with integrity checks; treat a change to them as a clinical event, not a setting.
 - Sign alarm messages so a receiver can prove the alarm came from the device that raised it.
@@ -4931,6 +5277,8 @@ _Availability · Resiliency and recovery_
 > **Patient safety — SEC-HAZ-079 · Generates, carries or displays alarms**  
 > **Harm:** Deterioration goes unnoticed because nobody was alerted in time, or the alert that mattered was lost among false ones.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-011
+
+Path: Travels on E13 (DF-21, internal attack surface)
 
 **Recommended mitigations:**
 - Set and verify a maximum alarm annunciation delay end to end; monitor it in service.
@@ -4950,6 +5298,8 @@ _Availability · Resiliency and recovery_
 > **Harm:** Treatment is delayed or diverted; in a time-critical pathway that delay is itself the harm.  
 > Severity of harm: Serious — injury needing professional intervention · Software safety class: Class B — non-serious injury possible · Safety file: SEC-HAZ-011
 
+Path: Travels on E13 (DF-21, internal attack surface)
+
 **Recommended mitigations:**
 - Agree the maximum tolerable downtime with the clinical service and design to it.
 - Provide a documented, rehearsed manual fallback that does not depend on the compromised system.
@@ -4962,6 +5312,8 @@ _Tampering — violates Integrity_
 The flow is not cryptographically protected, so anyone positioned on the path - a compromised hop, a rogue wifi access point, a malicious proxy - can modify requests and responses as they pass.
 
 _Authenticity, which includes integrity · Cryptography_
+
+Path: Travels on E13 (DF-21, internal attack surface)
 
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
@@ -4976,6 +5328,8 @@ A command recorded from this flow is still valid when it is sent again. An attac
 
 _Authenticity, which includes integrity · Authentication_
 
+Path: Travels on E13 (DF-21, internal attack surface)
+
 **Recommended mitigations:**
 - Bind each command to a session and a nonce or monotonic counter, and reject anything already seen.
 - Authenticate the counter along with the command, so it cannot be rewritten in transit.
@@ -4988,6 +5342,8 @@ _Information disclosure — violates Confidentiality_
 Everything carried by this flow - credentials, tokens, records - is readable to anyone who can observe the path, and a passive capture leaves no trace at either end.
 
 _Confidentiality · Cryptography_
+
+Path: Travels on E13 (DF-21, internal attack surface)
 
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
@@ -5002,6 +5358,8 @@ Pairing and link encryption are the only protection on this flow. A weakness in 
 
 _Authenticity, which includes integrity · Cryptography · Lifecycle: Interoperation_
 
+Path: Travels on E13 (DF-21, internal attack surface)
+
 **Recommended mitigations:**
 - Add application-layer authentication and integrity beneath the link, so the payload is protected whatever happens to the radio protocol.
 - Use the strongest pairing mode the protocol offers and refuse to fall back to a weaker one.
@@ -5014,6 +5372,8 @@ _Denial of service — violates Availability_
 If this flow stops working - the far side is down, slow, rate limiting you, or the certificate expires - what happens to the caller? Silent hangs propagate outages far beyond the failed component.
 
 _Availability · Resiliency and recovery_
+
+Path: Travels on E13 (DF-21, internal attack surface)
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -5032,6 +5392,8 @@ Nothing establishes that a request really comes from Unauthenticated network cli
 
 _Authenticity, which includes integrity · Authentication_
 
+Path: Reached through E1, E6, E7, E8
+
 **Recommended mitigations:**
 - Require authentication before any state-changing or data-returning operation.
 - Prefer federated identity (OIDC/SAML) or client certificates over hand-rolled schemes.
@@ -5045,6 +5407,8 @@ There is no reliable record of what Unauthenticated network client did. Unauthen
 
 _Authenticity, which includes integrity · Event detection and logging_
 
+Path: Reached through E1, E6, E7, E8
+
 **Recommended mitigations:**
 - Log authentication events and every security-relevant action with the actor identity, source and timestamp.
 - Ship logs to append-only storage the actor cannot edit, and set a retention period that matches your obligations.
@@ -5057,6 +5421,8 @@ _Repudiation — violates Non-repudiation_
 Unauthenticated network client is untrusted and unidentified, yet the interaction involves sensitive data. Nothing can be attributed to a specific person, so abuse is invisible and disputes are unresolvable.
 
 _Authenticity, which includes integrity · Event detection and logging_
+
+Path: Reached through E1, E6, E7, E8
 
 **Recommended mitigations:**
 - Require identification before sensitive data is reached, even if the rest of the flow stays anonymous.
@@ -5074,6 +5440,8 @@ Nothing establishes that a request really comes from Hospital LIS / EHR interfac
 
 _Authenticity, which includes integrity · Authentication · Multi-patient_
 
+Path: Reached through E4
+
 **Recommended mitigations:**
 - Require authentication before any state-changing or data-returning operation.
 - Prefer federated identity (OIDC/SAML) or client certificates over hand-rolled schemes.
@@ -5086,6 +5454,8 @@ _Repudiation — violates Non-repudiation_
 There is no reliable record of what Hospital LIS / EHR interface did. Hospital LIS / EHR interface can deny an action, and an investigation after an incident cannot establish what happened or how far it went.
 
 _Authenticity, which includes integrity · Event detection and logging · Multi-patient_
+
+Path: Reached through E4
 
 **Recommended mitigations:**
 - Log authentication events and every security-relevant action with the actor identity, source and timestamp.
@@ -5104,6 +5474,8 @@ Nothing establishes that a request really comes from Visitor at the bedside. An 
 
 _Authenticity, which includes integrity · Authentication_
 
+Path: Reached through E10, E11, E12
+
 **Recommended mitigations:**
 - Require authentication before any state-changing or data-returning operation.
 - Prefer federated identity (OIDC/SAML) or client certificates over hand-rolled schemes.
@@ -5117,6 +5489,8 @@ There is no reliable record of what Visitor at the bedside did. Visitor at the b
 
 _Authenticity, which includes integrity · Event detection and logging_
 
+Path: Reached through E10, E11, E12
+
 **Recommended mitigations:**
 - Log authentication events and every security-relevant action with the actor identity, source and timestamp.
 - Ship logs to append-only storage the actor cannot edit, and set a retention period that matches your obligations.
@@ -5129,6 +5503,8 @@ _Repudiation — violates Non-repudiation_
 Visitor at the bedside is untrusted and unidentified, yet the interaction involves sensitive data. Nothing can be attributed to a specific person, so abuse is invisible and disputes are unresolvable.
 
 _Authenticity, which includes integrity · Event detection and logging_
+
+Path: Reached through E10, E11, E12
 
 **Recommended mitigations:**
 - Require identification before sensitive data is reached, even if the rest of the flow stays anonymous.
@@ -5146,6 +5522,8 @@ Write access to Device config (cgm.conf) is not meaningfully constrained, so any
 
 _Authorization · Authorization_
 
+Path: Reached through E5, E14
+
 **Recommended mitigations:**
 - Give each service its own database identity with only the tables and verbs it needs.
 - Separate read-only and read-write credentials; keep schema-change rights out of the application account.
@@ -5158,6 +5536,8 @@ _Repudiation — violates Non-repudiation_
 Device config (cgm.conf) holds regulated personal data but cannot produce a tamper-evident record of who accessed which record. Beyond the security problem, this is usually a direct compliance failure and makes breach notification impossible to scope.
 
 _Authenticity, which includes integrity · Event detection and logging_
+
+Path: Reached through E5, E14
 
 **Recommended mitigations:**
 - Enable per-record access auditing with tamper-evident storage and defined retention.
@@ -5172,6 +5552,8 @@ The contents of Device config (cgm.conf) are readable to anyone who obtains the 
 
 _Confidentiality · Cryptography_
 
+Path: Reached through E5, E14
+
 **Recommended mitigations:**
 - Encrypt at rest with keys held in a managed KMS, separated from the data.
 - Encrypt sensitive fields individually so a database dump alone is not enough.
@@ -5184,6 +5566,8 @@ _Information disclosure — violates Confidentiality_
 Access to Device config (cgm.conf) depends on a shared or absent credential, so its whole contents are exposed to anyone who reaches it on the network or finds the credential in a config file, image layer or repository.
 
 _Confidentiality · Authentication_
+
+Path: Reached through E5, E14
 
 **Recommended mitigations:**
 - Use per-service identities issued and rotated by the platform (IAM roles, workload identity).
@@ -5198,6 +5582,8 @@ Deletion or corruption of Device config (cgm.conf) - by ransomware, a bad migrat
 
 _Availability · Resiliency and recovery_
 
+Path: Reached through E5, E14
+
 **Recommended mitigations:**
 - Keep offline or immutable copies that the production credentials cannot delete.
 - Restore-test on a schedule and record the achieved recovery time.
@@ -5210,6 +5596,8 @@ _Tampering — violates Integrity_
 Nothing proves that the contents of Device config (cgm.conf) are what was written. An attacker with any write path - the application, the database account, a backup restore or the storage layer - can alter records silently.
 
 _Authenticity, which includes integrity · Code, data and execution integrity_
+
+Path: Reached through E5, E14
 
 **Recommended mitigations:**
 - Record a signed hash or use append-only / WORM storage for records that must not change.
@@ -5224,6 +5612,8 @@ Reads and writes against Device config (cgm.conf) are not recorded, so a breach 
 
 _Authenticity, which includes integrity · Event detection and logging_
 
+Path: Reached through E5, E14
+
 **Recommended mitigations:**
 - Enable native database or object-store audit logging for reads as well as writes.
 - Send audit records to a separate account or system so the same compromise cannot erase them.
@@ -5235,6 +5625,8 @@ _Information disclosure — violates Confidentiality_
 When the device is returned, repaired, resold or thrown away, Device config (cgm.conf) still holds patient data and credentials. Whoever handles it next has the device in their hands and all the time they need.
 
 _Confidentiality · Confidentiality · Lifecycle: Decommission_
+
+Path: Reached through E5, E14
 
 **Recommended mitigations:**
 - Provide a sanitisation function that erases data and credentials, and say how to use it in the labeling.
@@ -5248,6 +5640,8 @@ _Denial of service — violates Availability_
 Unbounded growth, expensive queries, connection-pool exhaustion or lock contention can make Device config (cgm.conf) unavailable without any need to break into it.
 
 _Availability · Resiliency and recovery_
+
+Path: Reached through E5, E14
 
 **Recommended mitigations:**
 - Set quotas, growth alerts and retention/archival policies.
@@ -5265,7 +5659,7 @@ The flow is not cryptographically protected, so anyone positioned on the path - 
 
 _Authenticity, which includes integrity · Cryptography_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E1 (DF-1, external attack surface)
 
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
@@ -5280,7 +5674,7 @@ A command recorded from this flow is still valid when it is sent again. An attac
 
 _Authenticity, which includes integrity · Authentication_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E1 (DF-1, external attack surface)
 
 **Recommended mitigations:**
 - Bind each command to a session and a nonce or monotonic counter, and reject anything already seen.
@@ -5295,7 +5689,7 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E1 (DF-1, external attack surface)
 
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
@@ -5310,7 +5704,7 @@ The flow crosses a trust boundary with only hop-by-hop protection. Any intermedi
 
 _Authenticity, which includes integrity · Authentication · Lifecycle: Interoperation_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E1 (DF-1, external attack surface)
 
 **Recommended mitigations:**
 - Sign messages or use a MAC so the receiver can verify the original sender.
@@ -5325,7 +5719,7 @@ This flow moves sensitive data across the trust boundary "Untrusted lab network 
 
 _Confidentiality · Confidentiality · Lifecycle: Interoperation_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E1 (DF-1, external attack surface)
 
 **Recommended mitigations:**
 - Minimise the payload: send identifiers or aggregates instead of full records where possible.
@@ -5340,7 +5734,7 @@ The flow crosses into untrusted territory with no throttling, so an attacker can
 
 _Availability · Resiliency and recovery_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E1 (DF-1, external attack surface)
 
 **Recommended mitigations:**
 - Rate limit per identity and per source at the boundary, before the expensive work happens.
@@ -5355,7 +5749,7 @@ If this flow stops working - the far side is down, slow, rate limiting you, or t
 
 _Availability · Resiliency and recovery_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E1 (DF-1, external attack surface)
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -5374,7 +5768,7 @@ The flow is not cryptographically protected, so anyone positioned on the path - 
 
 _Authenticity, which includes integrity · Cryptography_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E7 (DF-13, external attack surface)
 
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
@@ -5389,7 +5783,7 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E7 (DF-13, external attack surface)
 
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
@@ -5404,7 +5798,7 @@ The flow crosses a trust boundary with only hop-by-hop protection. Any intermedi
 
 _Authenticity, which includes integrity · Authentication · Lifecycle: Interoperation_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E7 (DF-13, external attack surface)
 
 **Recommended mitigations:**
 - Sign messages or use a MAC so the receiver can verify the original sender.
@@ -5419,7 +5813,7 @@ This flow moves sensitive data across the trust boundary "Untrusted lab network 
 
 _Confidentiality · Confidentiality · Lifecycle: Interoperation_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E7 (DF-13, external attack surface)
 
 **Recommended mitigations:**
 - Minimise the payload: send identifiers or aggregates instead of full records where possible.
@@ -5434,7 +5828,7 @@ The flow crosses into untrusted territory with no throttling, so an attacker can
 
 _Availability · Resiliency and recovery_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E7 (DF-13, external attack surface)
 
 **Recommended mitigations:**
 - Rate limit per identity and per source at the boundary, before the expensive work happens.
@@ -5449,7 +5843,7 @@ If this flow stops working - the far side is down, slow, rate limiting you, or t
 
 _Availability · Resiliency and recovery_
 
-Crosses: Untrusted lab network + BLE RF, GlucoSense CGM-3000 appliance (Raspberry Pi 5)
+Path: Crosses TB-1, TB-2 via E7 (DF-13, external attack surface)
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -5511,6 +5905,8 @@ A stolen, phished, reused or brute-forced password is enough to fully impersonat
 
 _Authenticity, which includes integrity · Authentication_
 
+Path: Reached through E2, E3
+
 **Recommended mitigations:**
 - Require multi-factor authentication, phishing-resistant (WebAuthn/FIDO2) for administrators.
 - Add credential-stuffing defences: breached-password checks, lockout or progressive delays.
@@ -5523,6 +5919,8 @@ _Repudiation — violates Non-repudiation_
 There is no reliable record of what Clinician / caregiver did. Clinician / caregiver can deny an action, and an investigation after an incident cannot establish what happened or how far it went.
 
 _Authenticity, which includes integrity · Event detection and logging_
+
+Path: Reached through E2, E3
 
 **Recommended mitigations:**
 - Log authentication events and every security-relevant action with the actor identity, source and timestamp.
@@ -5690,6 +6088,8 @@ Write access to Root filesystem / sudoers (/etc/sudoers.d, /root) is not meaning
 
 _Authorization · Authorization_
 
+Path: Reached through E9, E15
+
 **Recommended mitigations:**
 - Give each service its own database identity with only the tables and verbs it needs.
 - Separate read-only and read-write credentials; keep schema-change rights out of the application account.
@@ -5702,6 +6102,8 @@ _Information disclosure — violates Confidentiality_
 The contents of Root filesystem / sudoers (/etc/sudoers.d, /root) are readable to anyone who obtains the underlying media, a snapshot, a backup file, or an over-privileged account - none of which requires breaking the application at all.
 
 _Confidentiality · Cryptography_
+
+Path: Reached through E9, E15
 
 **Recommended mitigations:**
 - Encrypt at rest with keys held in a managed KMS, separated from the data.
@@ -5716,6 +6118,8 @@ Access to Root filesystem / sudoers (/etc/sudoers.d, /root) depends on a shared 
 
 _Confidentiality · Authentication_
 
+Path: Reached through E9, E15
+
 **Recommended mitigations:**
 - Use per-service identities issued and rotated by the platform (IAM roles, workload identity).
 - Deny public network access by default; require private networking or an explicit allow-list.
@@ -5728,6 +6132,8 @@ _Denial of service — violates Availability_
 Deletion or corruption of Root filesystem / sudoers (/etc/sudoers.d, /root) - by ransomware, a bad migration, or an angry account with delete rights - has no proven recovery path. Untested backups routinely turn out to be unusable at exactly the wrong moment.
 
 _Availability · Resiliency and recovery_
+
+Path: Reached through E9, E15
 
 **Recommended mitigations:**
 - Keep offline or immutable copies that the production credentials cannot delete.
@@ -5742,6 +6148,8 @@ Nothing proves that the contents of Root filesystem / sudoers (/etc/sudoers.d, /
 
 _Authenticity, which includes integrity · Code, data and execution integrity_
 
+Path: Reached through E9, E15
+
 **Recommended mitigations:**
 - Record a signed hash or use append-only / WORM storage for records that must not change.
 - Keep a separate change history rather than updating rows in place for critical records.
@@ -5755,6 +6163,8 @@ Reads and writes against Root filesystem / sudoers (/etc/sudoers.d, /root) are n
 
 _Authenticity, which includes integrity · Event detection and logging_
 
+Path: Reached through E9, E15
+
 **Recommended mitigations:**
 - Enable native database or object-store audit logging for reads as well as writes.
 - Send audit records to a separate account or system so the same compromise cannot erase them.
@@ -5766,6 +6176,8 @@ _Information disclosure — violates Confidentiality_
 When the device is returned, repaired, resold or thrown away, Root filesystem / sudoers (/etc/sudoers.d, /root) still holds patient data and credentials. Whoever handles it next has the device in their hands and all the time they need.
 
 _Confidentiality · Confidentiality · Lifecycle: Decommission_
+
+Path: Reached through E9, E15
 
 **Recommended mitigations:**
 - Provide a sanitisation function that erases data and credentials, and say how to use it in the labeling.
@@ -5779,6 +6191,8 @@ _Denial of service — violates Availability_
 Unbounded growth, expensive queries, connection-pool exhaustion or lock contention can make Root filesystem / sudoers (/etc/sudoers.d, /root) unavailable without any need to break into it.
 
 _Availability · Resiliency and recovery_
+
+Path: Reached through E9, E15
 
 **Recommended mitigations:**
 - Set quotas, growth alerts and retention/archival policies.
@@ -5796,6 +6210,8 @@ The flow is not cryptographically protected, so anyone positioned on the path - 
 
 _Authenticity, which includes integrity · Cryptography_
 
+Path: Travels on DF-5
+
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
 - Use mutual TLS where both ends are services you control.
@@ -5809,6 +6225,8 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
+Path: Travels on DF-5
+
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
@@ -5821,6 +6239,8 @@ _Denial of service — violates Availability_
 If this flow stops working - the far side is down, slow, rate limiting you, or the certificate expires - what happens to the caller? Silent hangs propagate outages far beyond the failed component.
 
 _Availability · Resiliency and recovery_
+
+Path: Travels on DF-5
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -5839,6 +6259,8 @@ The flow is not cryptographically protected, so anyone positioned on the path - 
 
 _Authenticity, which includes integrity · Cryptography_
 
+Path: Travels on E5 (DF-6, internal attack surface)
+
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
 - Use mutual TLS where both ends are services you control.
@@ -5852,6 +6274,8 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
+Path: Travels on E5 (DF-6, internal attack surface)
+
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
@@ -5864,6 +6288,8 @@ _Denial of service — violates Availability_
 If this flow stops working - the far side is down, slow, rate limiting you, or the certificate expires - what happens to the caller? Silent hangs propagate outages far beyond the failed component.
 
 _Availability · Resiliency and recovery_
+
+Path: Travels on E5 (DF-6, internal attack surface)
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -5882,6 +6308,8 @@ The flow is not cryptographically protected, so anyone positioned on the path - 
 
 _Authenticity, which includes integrity · Cryptography_
 
+Path: Travels on DF-7
+
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
 - Use mutual TLS where both ends are services you control.
@@ -5895,6 +6323,8 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
+Path: Travels on DF-7
+
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
@@ -5907,6 +6337,8 @@ _Denial of service — violates Availability_
 If this flow stops working - the far side is down, slow, rate limiting you, or the certificate expires - what happens to the caller? Silent hangs propagate outages far beyond the failed component.
 
 _Availability · Resiliency and recovery_
+
+Path: Travels on DF-7
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -5925,6 +6357,8 @@ The flow is not cryptographically protected, so anyone positioned on the path - 
 
 _Authenticity, which includes integrity · Cryptography_
 
+Path: Travels on DF-9
+
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
 - Use mutual TLS where both ends are services you control.
@@ -5938,6 +6372,8 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
+Path: Travels on DF-9
+
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
@@ -5950,6 +6386,8 @@ _Denial of service — violates Availability_
 If this flow stops working - the far side is down, slow, rate limiting you, or the certificate expires - what happens to the caller? Silent hangs propagate outages far beyond the failed component.
 
 _Availability · Resiliency and recovery_
+
+Path: Travels on DF-9
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -5968,7 +6406,7 @@ The flow is not cryptographically protected, so anyone positioned on the path - 
 
 _Authenticity, which includes integrity · Cryptography_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
@@ -5983,7 +6421,7 @@ A command recorded from this flow is still valid when it is sent again. An attac
 
 _Authenticity, which includes integrity · Authentication_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 
 **Recommended mitigations:**
 - Bind each command to a session and a nonce or monotonic counter, and reject anything already seen.
@@ -5998,7 +6436,7 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
@@ -6013,7 +6451,7 @@ The flow crosses a trust boundary with only hop-by-hop protection. Any intermedi
 
 _Authenticity, which includes integrity · Authentication · Lifecycle: Interoperation_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 
 **Recommended mitigations:**
 - Sign messages or use a MAC so the receiver can verify the original sender.
@@ -6028,7 +6466,7 @@ Pairing and link encryption are the only protection on this flow. A weakness in 
 
 _Authenticity, which includes integrity · Cryptography · Lifecycle: Interoperation_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 
 **Recommended mitigations:**
 - Add application-layer authentication and integrity beneath the link, so the payload is protected whatever happens to the radio protocol.
@@ -6043,7 +6481,7 @@ This flow moves sensitive data across the trust boundary "GlucoSense CGM-3000 ap
 
 _Confidentiality · Confidentiality · Lifecycle: Interoperation_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 
 **Recommended mitigations:**
 - Minimise the payload: send identifiers or aggregates instead of full records where possible.
@@ -6058,7 +6496,7 @@ The flow crosses into untrusted territory with no throttling, so an attacker can
 
 _Availability · Resiliency and recovery_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 
 **Recommended mitigations:**
 - Rate limit per identity and per source at the boundary, before the expensive work happens.
@@ -6073,7 +6511,7 @@ If this flow stops working - the far side is down, slow, rate limiting you, or t
 
 _Availability · Resiliency and recovery_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -6092,7 +6530,7 @@ The flow is not cryptographically protected, so anyone positioned on the path - 
 
 _Authenticity, which includes integrity · Cryptography_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E12 (DF-18, external attack surface)
 
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
@@ -6107,7 +6545,7 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E12 (DF-18, external attack surface)
 
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
@@ -6122,7 +6560,7 @@ The flow crosses a trust boundary with only hop-by-hop protection. Any intermedi
 
 _Authenticity, which includes integrity · Authentication · Lifecycle: Interoperation_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E12 (DF-18, external attack surface)
 
 **Recommended mitigations:**
 - Sign messages or use a MAC so the receiver can verify the original sender.
@@ -6137,7 +6575,7 @@ This flow moves sensitive data across the trust boundary "GlucoSense CGM-3000 ap
 
 _Confidentiality · Confidentiality · Lifecycle: Interoperation_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E12 (DF-18, external attack surface)
 
 **Recommended mitigations:**
 - Minimise the payload: send identifiers or aggregates instead of full records where possible.
@@ -6152,7 +6590,7 @@ Bulk copies of sensitive data made by hand or over a file share tend to escape a
 
 _Confidentiality · Confidentiality_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E12 (DF-18, external attack surface)
 
 **Recommended mitigations:**
 - Replace manual transfer with an authenticated, logged interface.
@@ -6167,7 +6605,7 @@ The flow crosses into untrusted territory with no throttling, so an attacker can
 
 _Availability · Resiliency and recovery_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E12 (DF-18, external attack surface)
 
 **Recommended mitigations:**
 - Rate limit per identity and per source at the boundary, before the expensive work happens.
@@ -6182,7 +6620,7 @@ If this flow stops working - the far side is down, slow, rate limiting you, or t
 
 _Availability · Resiliency and recovery_
 
-Crosses: GlucoSense CGM-3000 appliance (Raspberry Pi 5), Unattended bedside (physical access)
+Path: Crosses TB-2, TB-4 via E12 (DF-18, external attack surface)
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -6201,6 +6639,8 @@ The flow is not cryptographically protected, so anyone positioned on the path - 
 
 _Authenticity, which includes integrity · Cryptography_
 
+Path: Travels on E14 (DF-22, internal attack surface)
+
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
 - Use mutual TLS where both ends are services you control.
@@ -6213,6 +6653,8 @@ _Information disclosure — violates Confidentiality_
 Everything carried by this flow - credentials, tokens, records - is readable to anyone who can observe the path, and a passive capture leaves no trace at either end.
 
 _Confidentiality · Cryptography_
+
+Path: Travels on E14 (DF-22, internal attack surface)
 
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
@@ -6227,6 +6669,8 @@ Bulk copies of sensitive data made by hand or over a file share tend to escape a
 
 _Confidentiality · Confidentiality_
 
+Path: Travels on E14 (DF-22, internal attack surface)
+
 **Recommended mitigations:**
 - Replace manual transfer with an authenticated, logged interface.
 - Encrypt media and files at rest, and track custody.
@@ -6239,6 +6683,8 @@ _Denial of service — violates Availability_
 If this flow stops working - the far side is down, slow, rate limiting you, or the certificate expires - what happens to the caller? Silent hangs propagate outages far beyond the failed component.
 
 _Availability · Resiliency and recovery_
+
+Path: Travels on E14 (DF-22, internal attack surface)
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.
@@ -6257,6 +6703,8 @@ The flow is not cryptographically protected, so anyone positioned on the path - 
 
 _Authenticity, which includes integrity · Cryptography_
 
+Path: Travels on DF-24
+
 **Recommended mitigations:**
 - Require TLS 1.2+ with certificate validation; redirect and HSTS any cleartext port.
 - Use mutual TLS where both ends are services you control.
@@ -6270,6 +6718,8 @@ Everything carried by this flow - credentials, tokens, records - is readable to 
 
 _Confidentiality · Cryptography_
 
+Path: Travels on DF-24
+
 **Recommended mitigations:**
 - Encrypt in transit end to end; treat internal networks as hostile too.
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
@@ -6282,6 +6732,8 @@ _Denial of service — violates Availability_
 If this flow stops working - the far side is down, slow, rate limiting you, or the certificate expires - what happens to the caller? Silent hangs propagate outages far beyond the failed component.
 
 _Availability · Resiliency and recovery_
+
+Path: Travels on DF-24
 
 **Recommended mitigations:**
 - Set aggressive timeouts and a circuit breaker; define the degraded behaviour explicitly.

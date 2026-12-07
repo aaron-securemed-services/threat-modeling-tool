@@ -52,20 +52,30 @@ Loading an example replaces what is on the canvas, so save first if you want to 
 
 ## The legend
 
-The shapes follow the standard threat-modeling legend:
+The notation is [DFD3](https://github.com/adamshostack/DFD3): five symbols, every line solid
+except a trust boundary, every element labelled, and nothing that depends on colour alone.
 
 | Element | Symbol | Represents |
 | --- | --- | --- |
-| **Entity** | Sharp-cornered rectangle | People, systems or components within the architectural system interface diagram |
-| **Process** | Circle or oval | Any running code: compiled programs, scripts, shell commands, SQL, stored procedures |
-| **Data store** | Open-ended rectangle, solid lines top and bottom | Files, databases, shared memory, cloud storage, cookies |
-| **Data flow** | Line with arrows | Interactions between processes and data movement between entities; arrows show direction |
-| **Trust boundary** | Rectangle with a red dashed outline | A boundary of trust between different elements of the diagram |
+| **External entity** | Sharp-cornered rectangle | Anything outside your control: people, and systems run by someone else |
+| **Process** | Rounded rectangle | Running code under your control: compiled programs, scripts, shell commands, SQL, stored procedures |
+| **Data store** | Drum | Files, databases, shared memory, cloud storage, cookies |
+| **Data flow** | Solid arrow, labelled `DF-n name` / `protocol · what it carries` | Every way processes talk to data stores, entities or each other |
+| **Trust boundary** | Closed dashed box, labelled `TB-n · name · trust zone` | A boundary of trust between different elements of the diagram |
+
+On top of DFD3, the tool adds the things a reviewer looks for:
+
+| Marker | Looks like | Means |
+| --- | --- | --- |
 | **Asset** | Triangle | Something we are protecting, informational or physical |
+| **Threat actor** | Red rectangle tagged `THREAT ACTOR` | Where an attack starts |
+| **External attack surface** | Orange flow with a square `E-n EXT` badge | An entry point from outside the system |
+| **Internal attack surface** | Purple flow with a round `E-n INT` badge | An entry point between parts of the system |
+| **Security-relevant asset** | `UPDATE`, `INTEGRITY` or `SAFETY COMMS` chip | Why this element deserves a reviewer's eye |
+| **Patient safety impact** | Red badge with a letter per function | This element can reach the patient |
 
 An asset can be drawn as its own triangle element, or **any** element can be flagged as an
-asset in the properties panel, which adds the ▲ marker next to it — both readings of the
-legend are supported.
+asset in the properties panel, which adds the ▲ marker next to it.
 
 ## Using it
 
@@ -76,9 +86,9 @@ handle to resize, drag empty canvas to pan, scroll to zoom. Dragging a trust bou
 moves everything inside it.
 
 To connect two elements: press the **Data flow** tool (or `F`), click the source, then
-click the destination. A flow whose endpoints sit in different trust boundaries is drawn
-**dashed** and is analysed more strictly — boundary crossings are computed from the
-geometry, so moving a box changes the analysis.
+click the destination. A flow whose endpoints sit in different trust boundaries is analysed
+more strictly — boundary crossings are computed from the geometry, so moving a box changes
+the analysis.
 
 Every flow gets **its own connection point** on the border of each element it touches.
 Flows are assigned to the side of the shape facing the other end and then spread evenly
@@ -92,8 +102,40 @@ from the **Delete selected** button under the palette, from the properties panel
 the `Del` key.
 
 Keyboard: `V` select · `E` entity · `P` process · `D` data store · `F` flow ·
-`B` boundary · `A` asset · `Del` delete · `Esc` cancel · `Ctrl+Z` / `Ctrl+Y` undo/redo ·
+`B` boundary · `A` asset · `T` threat actor · `Del` delete · `Esc` cancel · `Ctrl+Z` / `Ctrl+Y` undo/redo ·
 `Ctrl+S` save · arrows nudge, `Shift`+arrows nudge by grid.
+
+### 1a. Make the attack surface obvious
+
+A diagram a reviewer can use says where an attacker starts, where they get in, and what
+they are after. Most of that is worked out for you from what you draw.
+
+- **Label the trust boundaries.** Each is numbered `TB-n`. Set its **trust zone** and the
+  label reads, for example, `TB-2 · Hospital network · UNTRUSTED ZONE`. The zones are
+  *untrusted* (customer or public network), *external* (manufacturer-managed
+  infrastructure) and *trusted* (device internal components).
+- **Show where the attacker starts.** If the network is assumed hostile, draw the hostility.
+  Place a **Threat actor** (`T`) outside the customer network and connect it to what it can
+  reach: DNS, DHCP, NTP, a report server. The report notes when a hostile network is assumed
+  but no threat actor is drawn.
+- **Entry points are found for you** and numbered `E-n`. A flow is on the **external attack
+  surface** when it starts at a threat actor, at an untrusted actor, or in an untrusted or
+  external zone. It is on the **internal attack surface** when it crosses a boundary between
+  parts of the system, or is a service, debug or dormant interface. A flow that only leaves
+  the trusted zone is not an entry point. The two surfaces differ in colour, in badge shape
+  and in the `EXT` / `INT` text, so the diagram still reads in black and white.
+- **Threats are tied to data flows.** Each entry point carries the IDs of its two worst
+  threats and a count of the rest, so the picture is not buried in IDs. Section 2.4 of the
+  report lists every entry point with what it crosses, and each threat states its path:
+  *Crosses TB-1 via E3 (DF-2, external attack surface)*. Turn the IDs off with **Threat IDs
+  on entry points**.
+- **No generic data flows.** Every flow is numbered `DF-n` and labelled with its protocol
+  and what it carries. A flow with no name, no protocol, or nothing said about what it
+  carries is outlined in red as a *generic flow* and listed in the report.
+- **Security-relevant assets are highlighted** with a chip saying why: `UPDATE`
+  (updateability), `INTEGRITY`, or `SAFETY COMMS` (safety-critical communication). Flows
+  that carry code, and flows with a control, alarm or safety-stop function, get theirs
+  automatically. Tick the rest under *Security-relevant asset*.
 
 ### 2. Annotate
 
@@ -117,7 +159,7 @@ its inputs.
 | Classification | Store kind | data stores |
 | Classification | Protocol, Protocol detail, Carries (data / code / commands), Interface state | data flows |
 | Classification | Asset kind, Owner | assets and elements |
-| Classification | Boundary kind | trust boundaries |
+| Classification | Boundary kind, Trust zone | trust boundaries |
 | Controls | Authentication, Authorisation, Logging / audit | most elements |
 | Controls | Input validation, Availability controls | processes |
 | Controls | Encryption at rest, Integrity controls, Backup / recovery | data stores |
@@ -125,7 +167,7 @@ its inputs.
 | Controls | Keys and credentials held | processes |
 | Patient safety | Scale of compromise (one device, or many at once) | all elements |
 | Software supply chain and updates | Software origin, Component support status, SBOM reference, Update mechanism | processes |
-| Architecture views | Security use cases | all elements |
+| Architecture views | Security use cases, Security-relevant asset | all elements |
 
 ### 2a. Patient safety — what a compromise does to the patient
 
@@ -268,8 +310,9 @@ Press **STRIDE report**. The report contains:
 
 1. **Summary** — counts by severity and STRIDE category, and how many threats affect
    patient safety, broken down by safety impact.
-2. **Diagram inventory** — trust boundaries, elements and flows with their annotations,
-   safety impact and severity of harm.
+2. **Diagram inventory** — trust boundaries (with IDs and trust zones), elements and flows
+   with their annotations, and the attack surface: every entry point, what it crosses and
+   its worst threats.
 3. **STRIDE coverage matrix** — element × STRIDE, showing which categories applied and
    how many threats were raised, so students can see the systematic sweep.
 4. **Threats and mitigations** — each finding with its STRIDE category, the security
@@ -341,10 +384,17 @@ This tool deliberately does not reimplement the CVSS 4.0 scoring tables: the sco
 from the official calculator, so there is no second, subtly-different implementation to
 disagree with it.
 
-### 5. Export the picture
+### 5. Export the diagram on its own
 
-**Export PNG** (2× resolution) or **Export SVG** writes the diagram, its title and the
-legend to an image. The grid and selection handles are never included.
+The diagram exports as a standalone file, with its title and the legend, in three forms:
+
+- **Export PNG** — a 2× resolution image.
+- **Export SVG** — a vector image that scales without blurring.
+- **Diagram PDF** — opens the print dialog with the diagram alone, scaled to fill one
+  landscape page. Choose *Save as PDF*.
+
+The grid and selection handles are never included. The report also carries its own copy of
+the diagram, so a printed report does not need the separate file.
 
 ### 6. Save
 
