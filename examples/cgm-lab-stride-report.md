@@ -1,6 +1,6 @@
 # CGM lab — GlucoSense CGM-3000 (worked example)
 
-STRIDE threat model report — generated 2026-12-07 20:15
+STRIDE threat model report — generated 2026-12-07 20:36
 
 - **System:** Continuous glucose monitoring appliance: a wearable BLE sensor, an MQTT telemetry backbone, an HL7 clinical interface, and a web + bedside-kiosk console, all on one Raspberry Pi with its USB ports, Bluetooth radio and touchscreen live at the bedside.
 - **Author:** SecureMED teaching example (CGM-LAB-INT)
@@ -135,6 +135,30 @@ An attack starts at: **Unauthenticated network client, Visitor at the bedside**.
 | E13 | Internal | DF-21 Paired HID input | Bluetooth stack (BlueZ / bluetoothd, root) -> Bedside kiosk (Chromium / matchbox on DSI panel) | — | is a built in but unused / dormant interface | T-349 Alarm conditions or thresholds at Paired HID input can be tampered with; T-350 Alarm delivery through Paired HID input can be blocked, delayed or flooded | 10 |
 | E14 | Internal | DF-22 Removable-media config copy | USB host ports (udev auto-mount) <-> Device config (cgm.conf) | — | is a built in but unused / dormant interface | T-352 Traffic on "Removable-media config copy" can be altered in transit; T-353 Data on "Removable-media config copy" is exposed in transit | 4 |
 | E15 | Internal | DF-23 Auto-mount + udev rule execution | USB host ports (udev auto-mount) -> Root filesystem / sudoers (/etc/sudoers.d, /root) | TB-2, TB-3 | crosses a boundary inside the system | T-363 Code delivered over "Auto-mount + udev rule execution" is not authenticated end to end; T-356 Traffic on "Auto-mount + udev rule execution" can be altered in transit | 8 |
+
+### 2.5 Assets and why they matter
+
+This is what was marked as an asset or flagged as security-relevant, plus what the tool derives: a data flow that carries code, or one with a control, alarm or safety-stop function. It is not a list of everything that matters - an element that is not here can still carry critical threats. Being listed changes no rating; marking an element as an asset does.
+
+| Asset | Type | Marked | Security relevance | Worst threats | Threats | Open |
+| --- | --- | --- | --- | --- | --- | --- |
+| Device config (cgm.conf) | Data store | yes | Integrity | T-108 Unrestricted write access to Device config (cgm.conf); T-110 Regulated records in Device config (cgm.conf) without a full audit trail | 9 | 9 |
+| Glucose telemetry (MQTT glucose/#, retained) | Data store |  | Safety-critical communication | T-124 Clinical data from Glucose telemetry (MQTT glucose/#, retained) may be unavailable when a decision has to be made; T-126 Alarm delivery through Glucose telemetry (MQTT glucose/#, retained) can be blocked, delayed or flooded | 12 | 12 |
+| Root filesystem / sudoers (/etc/sudoers.d, /root) | Data store |  | Updateability; Integrity | T-129 Unrestricted write access to Root filesystem / sudoers (/etc/sudoers.d, /root); T-131 Sensitive data stored unencrypted in Root filesystem / sudoers (/etc/sudoers.d, /root) | 8 | 8 |
+| Patient glucose data / PHI | Asset | yes | not stated | T-140 Integrity of the asset Patient glucose data / PHI; T-138 Confidentiality of the asset Patient glucose data / PHI | 3 | 3 |
+| Hypo / hyper alarm path | Asset | yes | Safety-critical communication | T-142 Availability of the asset Hypo / hyper alarm path; T-141 Confidentiality of the asset Hypo / hyper alarm path | 2 | 2 |
+| Device & broker credentials | Asset | yes | Integrity | T-144 Exposure of the secret Device & broker credentials; T-143 Confidentiality of the asset Device & broker credentials | 3 | 3 |
+| DF-3 Bedside interaction | Data flow |  | Safety-critical communication (derived) | T-228 Alarm conditions or thresholds at Bedside interaction can be tampered with; T-230 Clinical data at Bedside interaction can be altered or substituted | 11 | 11 |
+| DF-8 Legitimate glucose publish | Data flow |  | Safety-critical communication (derived) | T-253 Clinical data from Legitimate glucose publish may be unavailable when a decision has to be made; T-255 Alarm delivery through Legitimate glucose publish can be blocked, delayed or flooded | 7 | 7 |
+| DF-10 Forged-reading injection | Data flow |  | Safety-critical communication (derived) | T-267 Loss of Forged-reading injection removes control of therapy; T-269 Alarm delivery through Forged-reading injection can be blocked, delayed or flooded | 13 | 13 |
+| DF-11 Bedside display feed | Data flow |  | Safety-critical communication (derived) | T-275 Alarm conditions or thresholds at Bedside display feed can be tampered with; T-277 Clinical data at Bedside display feed can be altered or substituted | 7 | 7 |
+| DF-14 SSH foothold | Data flow |  | Updateability (derived) | T-298 Code delivered over "SSH foothold" is not authenticated end to end; T-294 No end-to-end integrity on "SSH foothold" across a trust boundary | 5 | 5 |
+| DF-15 Privilege escalation | Data flow |  | Updateability (derived) | T-302 Code delivered over "Privilege escalation" is not authenticated end to end; T-299 Traffic on "Privilege escalation" can be altered in transit | 4 | 4 |
+| DF-16 USB port access | Data flow |  | Updateability (derived) | T-310 Code delivered over "USB port access" is not authenticated end to end; T-303 Traffic on "USB port access" can be altered in transit | 8 | 8 |
+| DF-19 Touch input / rendered display | Data flow |  | Safety-critical communication (derived) | T-329 Alarm conditions or thresholds at Touch input / rendered display can be tampered with; T-331 Clinical data at Touch input / rendered display can be altered or substituted | 7 | 7 |
+| DF-20 Bedside annunciation | Data flow |  | Safety-critical communication (derived) | T-341 Alarm delivery through Bedside annunciation can be blocked, delayed or flooded; T-343 Clinical data from Bedside annunciation may be unavailable when a decision has to be made | 11 | 11 |
+| DF-21 Paired HID input | Data flow |  | Safety-critical communication (derived) | T-349 Alarm conditions or thresholds at Paired HID input can be tampered with; T-350 Alarm delivery through Paired HID input can be blocked, delayed or flooded | 8 | 8 |
+| DF-23 Auto-mount + udev rule execution | Data flow |  | Updateability (derived) | T-363 Code delivered over "Auto-mount + udev rule execution" is not authenticated end to end; T-356 Traffic on "Auto-mount + udev rule execution" can be altered in transit | 8 | 8 |
 
 ## 3. STRIDE coverage matrix
 

@@ -1,6 +1,6 @@
 # Connected infusion pump (worked example)
 
-STRIDE threat model report — generated 2026-12-07 20:15
+STRIDE threat model report — generated 2026-12-07 20:36
 
 - **System:** Large-volume infusion pump with hospital connectivity and a vendor cloud service
 - **Author:** Teaching example
@@ -113,6 +113,29 @@ An attack starts at: **External threat actor**.
 | E7 | External | DF-13 Spoofed DNS, DHCP and NTP replies | External threat actor -> Hospital network services | TB-2 | starts at a threat actor | T-200 Traffic on "Spoofed DNS, DHCP and NTP replies" can be altered in transit; T-202 Data on "Spoofed DNS, DHCP and NTP replies" is exposed in transit | 5 |
 | E8 | External | DF-15 Rogue device on the clinical Wi-Fi | External threat actor -> Hospital gateway | TB-2 | starts at a threat actor | T-228 Unauthenticated inbound flow "Rogue device on the clinical Wi-Fi"; T-209 Traffic on "Rogue device on the clinical Wi-Fi" can be altered in transit | 8 |
 | E9 | External | DF-16 Attacks on the fleet API | External threat actor -> Vendor fleet service | TB-3 | starts at a threat actor | T-230 Unauthenticated inbound flow "Attacks on the fleet API"; T-231 Privilege crosses a trust boundary into Vendor fleet service | 6 |
+
+### 2.5 Assets and why they matter
+
+This is what was marked as an asset or flagged as security-relevant, plus what the tool derives: a data flow that carries code, or one with a control, alarm or safety-stop function. It is not a list of everything that matters - an element that is not here can still carry critical threats. Being listed changes no rating; marking an element as an asset does.
+
+| Asset | Type | Marked | Security relevance | Worst threats | Threats | Open |
+| --- | --- | --- | --- | --- | --- | --- |
+| Pump controller | Process | yes | not stated | T-14 Therapy parameters handled by Pump controller can be altered without detection; T-16 Loss of Pump controller removes control of therapy | 20 | 19 |
+| Dose limit interlock | Process | yes | Integrity | T-29 The safety stop in Dose limit interlock may not run when it is needed; T-27 Safety limits or interlock configuration at Dose limit interlock can be modified | 14 | 13 |
+| Drug library (on device) | Data store | yes | Integrity | T-50 Safety limits or interlock configuration at Drug library (on device) can be modified; T-46 Unrestricted write access to Drug library (on device) | 6 | 6 |
+| Hospital gateway | Process |  | Updateability | T-73 Loss of Hospital gateway removes control of therapy; T-76 Alarm delivery through Hospital gateway can be blocked, delayed or flooded | 29 | 28 |
+| Vendor fleet service | Process |  | Updateability | T-98 Safety limits or interlock configuration at Vendor fleet service can be modified; T-100 Therapy parameters handled by Vendor fleet service can be altered without detection | 14 | 14 |
+| Patient | Asset | yes | not stated | T-112 Availability of the asset Patient; T-113 Integrity of the asset Patient | 3 | 3 |
+| DF-1 Programme infusion | Data flow |  | Safety-critical communication (derived) | T-125 Loss of Programme infusion removes control of therapy; T-124 Therapy parameters handled by Programme infusion can be altered without detection | 8 | 8 |
+| DF-2 Auto-programming order | Data flow |  | Safety-critical communication (derived) | T-134 Loss of Auto-programming order removes control of therapy; T-133 Therapy parameters handled by Auto-programming order can be altered without detection | 9 | 9 |
+| DF-3 Firmware and library push | Data flow |  | Updateability (derived); Safety-critical communication (derived) | T-142 Loss of Firmware and library push removes control of therapy; T-144 The safety stop in Firmware and library push may not run when it is needed | 10 | 10 |
+| DF-4 Requested rate check | Data flow |  | Safety-critical communication (derived) | T-149 The safety stop in Requested rate check may not run when it is needed; T-148 Safety limits or interlock configuration at Requested rate check can be modified | 5 | 5 |
+| DF-5 Dose limits | Data flow |  | Safety-critical communication (derived) | T-154 The safety stop in Dose limits may not run when it is needed; T-153 Safety limits or interlock configuration at Dose limits can be modified | 5 | 5 |
+| DF-6 Alarm conditions | Data flow |  | Safety-critical communication (derived) | T-159 Alarm delivery through Alarm conditions can be blocked, delayed or flooded; T-158 Alarm conditions or thresholds at Alarm conditions can be tampered with | 5 | 5 |
+| DF-7 Remote alarm escalation | Data flow |  | Safety-critical communication (derived) | T-167 Alarm delivery through Remote alarm escalation can be blocked, delayed or flooded; T-166 Alarm conditions or thresholds at Remote alarm escalation can be tampered with | 8 | 8 |
+| DF-8 Drug library update | Data flow |  | Updateability (derived); Safety-critical communication (derived) | T-174 Safety limits or interlock configuration at Drug library update can be modified; T-175 The safety stop in Drug library update may not run when it is needed | 8 | 8 |
+| DF-9 Drug library & firmware distribution | Data flow |  | Updateability (derived); Safety-critical communication (derived) | T-180 Safety limits or interlock configuration at Drug library & firmware distribution can be modified; T-182 Therapy parameters handled by Drug library & firmware distribution can be altered without detection | 8 | 8 |
+| DF-12 Bedside annunciation | Data flow |  | Safety-critical communication (derived) | T-199 Alarm delivery through Bedside annunciation can be blocked, delayed or flooded; T-198 Alarm conditions or thresholds at Bedside annunciation can be tampered with | 9 | 9 |
 
 ## 3. STRIDE coverage matrix
 

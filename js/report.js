@@ -81,6 +81,15 @@ window.TM = window.TM || {};
     }
     return p.reachedVia && p.reachedVia.length ? 'Reached through ' + p.reachedVia.join(', ') : '';
   }
+  var FOCUS_WORD = { updateability: 'Updateability', integrity: 'Integrity', safetyComms: 'Safety-critical communication' };
+  /** "Integrity; Updateability (derived)" for one row of the asset table. */
+  function focusText(row) {
+    return row.focus.map(function (x) { return FOCUS_WORD[x.key] + (x.derived ? ' (derived)' : ''); }).join('; ');
+  }
+  var ASSET_NOTE = 'This is what was marked as an asset or flagged as security-relevant, plus what the tool derives: a ' +
+    'data flow that carries code, or one with a control, alarm or safety-stop function. It is not a list of everything ' +
+    'that matters - an element that is not here can still carry critical threats. Being listed changes no rating; ' +
+    'marking an element as an asset does.';
   function zoneText(b) {
     var z = TM.zone(b.props && b.props.trustZone);
     return z ? z.value : '';
@@ -293,6 +302,28 @@ window.TM = window.TM || {};
           esc(e.reason.charAt(0).toUpperCase() + e.reason.slice(1)) + '</td><td>' +
           e.top.map(function (t) { return '<b>' + esc(t.ref) + '</b> ' + esc(t.title); }).join('<br>') +
           '</td><td class="num">' + e.total + '</td></tr>');
+      });
+      out.push('</tbody></table>');
+    }
+
+    /* ---- assets ---- */
+    out.push('<h3>2.5 Assets and why they matter</h3>');
+    if (!a.assets.length) {
+      out.push('<p class="muted">Nothing is marked as an asset or flagged as security-relevant. Mark what the system ' +
+        'exists to protect, and tick why under <em>Security-relevant asset</em>.</p>');
+    } else {
+      out.push('<p class="muted">' + esc(ASSET_NOTE) + ' Update paths are detailed in section 7.3 and patient-safety ' +
+        'threats in section 5.</p>');
+      out.push('<table><thead><tr><th>Asset</th><th>Type</th><th>Marked ▲</th><th>Security relevance</th>' +
+        '<th>Worst threats</th><th class="num">Threats</th><th class="num">Open</th></tr></thead><tbody>');
+      a.assets.forEach(function (r) {
+        out.push('<tr><td><b>' + (r.ref ? esc(r.ref) + ' ' : '') + esc(r.label) + '</b></td><td>' + typeLabel(r.type) +
+          '</td><td class="num">' + (r.marked ? '▲' : '') + '</td><td>' +
+          (r.focus.length ? esc(focusText(r)) : '<span class="muted">not stated</span>') + '</td><td>' +
+          (r.top.length
+            ? r.top.map(function (t) { return '<b>' + esc(t.ref) + '</b> ' + esc(t.title); }).join('<br>')
+            : '<span class="muted">none raised</span>') +
+          '</td><td class="num">' + r.total + '</td><td class="num">' + r.open + '</td></tr>');
       });
       out.push('</tbody></table>');
     }
@@ -1134,6 +1165,23 @@ window.TM = window.TM || {};
       L.push('No entry point was found.');
     }
     L.push('');
+    L.push('### 2.5 Assets and why they matter');
+    L.push('');
+    if (a.assets.length) {
+      L.push(ASSET_NOTE);
+      L.push('');
+      L.push('| Asset | Type | Marked | Security relevance | Worst threats | Threats | Open |');
+      L.push('| --- | --- | --- | --- | --- | --- | --- |');
+      a.assets.forEach(function (r) {
+        L.push('| ' + (r.ref ? r.ref + ' ' : '') + md(r.label) + ' | ' + typeLabel(r.type) + ' | ' + (r.marked ? 'yes' : '') +
+          ' | ' + (focusText(r) || 'not stated') + ' | ' +
+          (r.top.map(function (t) { return t.ref + ' ' + md(t.title); }).join('; ') || 'none raised') +
+          ' | ' + r.total + ' | ' + r.open + ' |');
+      });
+    } else {
+      L.push('Nothing is marked as an asset or flagged as security-relevant.');
+    }
+    L.push('');
 
     L.push('## 3. STRIDE coverage matrix');
     L.push('');
@@ -1499,8 +1547,10 @@ window.TM = window.TM || {};
       'Crosses boundary', 'Via flow', 'Existing controls', 'Recommended mitigations',
       'FDA security objective', 'FDA control category', 'Lifecycle stage', 'Multi-patient harm',
       'Security use cases', 'Decision', 'Implemented control', 'Residual risk', 'Rationale',
-      'Verification evidence', 'Data flow', 'Entry point', 'Attack surface', 'Trust boundaries crossed (IDs)', 'Rule id'];
+      'Verification evidence', 'Data flow', 'Entry point', 'Attack surface', 'Trust boundaries crossed (IDs)', 'Marked as asset', 'Security relevance', 'Rule id'];
     var rows = [head];
+    var assetOf = {};
+    a.assets.forEach(function (r) { assetOf[r.id] = r; });
     a.findings.forEach(function (f) {
       rows.push([
         f.ref, f.elementLabel, typeLabel(f.elementType), f.category, TM.STRIDE[f.category].name,
@@ -1523,6 +1573,8 @@ window.TM = window.TM || {};
         f.treatment ? f.treatment.rationale : '', f.treatment ? f.treatment.evidence : '',
         f.path.flow, f.path.entry || (f.path.reachedVia || []).join('; '), f.path.surface || '',
         f.path.boundaries.join('; '),
+        assetOf[f.elementId] && assetOf[f.elementId].marked ? 'Yes' : 'No',
+        assetOf[f.elementId] ? focusText(assetOf[f.elementId]) : '',
         f.ruleId
       ]);
     });

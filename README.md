@@ -135,7 +135,10 @@ they are after. Most of that is worked out for you from what you draw.
 - **Security-relevant assets are highlighted** with a chip saying why: `UPDATE`
   (updateability), `INTEGRITY`, or `SAFETY COMMS` (safety-critical communication). Flows
   that carry code, and flows with a control, alarm or safety-stop function, get theirs
-  automatically. Tick the rest under *Security-relevant asset*.
+  automatically. Tick the rest under *Security-relevant asset*. Section 2.5 of the report
+  lists them together with everything marked as an asset (▲): why each matters, its worst
+  threats, and how many are still open. The chip changes no rating; marking an element as
+  an asset does.
 
 ### 2. Annotate
 
@@ -312,7 +315,7 @@ Press **STRIDE report**. The report contains:
    patient safety, broken down by safety impact.
 2. **Diagram inventory** — trust boundaries (with IDs and trust zones), elements and flows
    with their annotations, and the attack surface: every entry point, what it crosses and
-   its worst threats.
+   its worst threats; and the assets, with why each matters and the threats against it.
 3. **STRIDE coverage matrix** — element × STRIDE, showing which categories applied and
    how many threats were raised, so students can see the systematic sweep.
 4. **Threats and mitigations** — each finding with its STRIDE category, the security

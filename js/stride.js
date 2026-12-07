@@ -1639,9 +1639,35 @@ window.TM = window.TM || {};
       stats: stats, profile: profile,
       safetyTrace: safetyTrace, safetyGaps: safetyGaps,
       attack: attackSummary(model, surface, findings),
+      assets: assetSummary(model, elements, surface, findings),
       fda: fdaSummary(model, elements, findings, profile, safetyGaps)
     };
   };
+
+  /* ---------------------------------------------------------------------
+   * Assets: everything marked as an asset, and everything flagged or derived
+   * as security-relevant, in one list with the threats raised against each.
+   * It is what the modeller flagged plus what the model implies - not a
+   * ranking of what matters, which is what the threats themselves are for.
+   * ------------------------------------------------------------------- */
+  function assetSummary(model, elements, surface, findings) {
+    return elements.map(function (el) {
+      var focus = TM.assetFocusOf(el);
+      var marked = el.type === 'asset' || !!el.isAsset;
+      if (!marked && !focus.length) return null;
+      var ticked = Array.isArray(el.props && el.props.assetFocus) ? el.props.assetFocus : [];
+      var hits = findings.filter(function (f) { return f.elementId === el.id; });   /* worst first */
+      return {
+        id: el.id, label: TM.label(el), type: el.type,
+        ref: el.type === 'flow' ? surface.flowId[el.id] : '',
+        marked: marked,
+        focus: focus.map(function (k) { return { key: k, derived: ticked.indexOf(k) === -1 }; }),
+        total: hits.length,
+        open: hits.filter(function (f) { return f.residual.open; }).length,
+        top: hits.slice(0, 2).map(function (f) { return { ref: f.ref, title: f.title }; })
+      };
+    }).filter(Boolean);
+  }
 
   /* ---------------------------------------------------------------------
    * Attack surface: the entry points, which surface each belongs to, what
