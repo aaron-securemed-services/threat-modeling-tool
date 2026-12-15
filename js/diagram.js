@@ -162,9 +162,10 @@ window.TM = window.TM || {};
        that costs little: beside it if the diagram stays nearly as large,
        otherwise above it if it fits there. */
     if (this.showLegend) {
-      var legendW = 290, legendH = 400;
+      var ls = this._legendScale(rect);
+      var legendW = 290 * ls, legendH = 400 * ls;
       var beside = Math.max(0.25, Math.min(2, Math.min((rect.width - legendW - pad * 2) / b.w, (rect.height - pad * 2) / b.h)));
-      if (rect.width > 900 && beside >= k * 0.85) {
+      if (rect.width > 600 && beside >= k * 0.85) {
         k = beside;
         x = legendW + (rect.width - legendW - b.w * k) / 2 - b.x * k;
         y = (rect.height - b.h * k) / 2 - b.y * k;
@@ -177,6 +178,18 @@ window.TM = window.TM || {};
     this.view.y = y;
     this.render();
     if (this.handlers.onZoom) this.handlers.onZoom(this.view.k);
+  };
+
+  /* The on-canvas legend is drawn at full size on a roomy canvas and shrunk
+     on a small one (narrow windows, Windows display scaling) so that it does
+     not cover most of the diagram. Never below 60%, where it stops being
+     readable. */
+  P._legendScale = function (rect, legend) {
+    legend = legend || TM.buildLegend({ safety: this.hasSafety() });
+    var w = Number(legend.getAttribute('data-w')) || 290;
+    var h = Number(legend.getAttribute('data-h')) || 400;
+    var s = Math.min(1, (rect.width * 0.32) / w, (rect.height * 0.6) / h);
+    return Math.max(0.6, s);
   };
 
   /** True when anything on the diagram is marked as safety-relevant. */
@@ -265,8 +278,9 @@ window.TM = window.TM || {};
     if (this.showLegend) {
       var legend = TM.buildLegend({ safety: this.hasSafety() });
       var rect = svg.getBoundingClientRect();
+      var ls = this._legendScale(rect, legend);
       legend.setAttribute('transform', 'translate(12,' +
-        Math.max(12, rect.height - Number(legend.getAttribute('data-h')) - 34) + ')');
+        Math.max(12, rect.height - Number(legend.getAttribute('data-h')) * ls - 34) + ') scale(' + ls + ')');
       legend.setAttribute('opacity', '0.97');
       svg.appendChild(legend);
     }

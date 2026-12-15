@@ -102,7 +102,8 @@ button::-moz-focus-inner { border: 0; padding: 0; }
   display: flex;
   align-items: center;
   gap: 14px;
-  height: 50px;
+  flex: none;
+  min-height: 50px;
   padding: 0 14px;
   background: #fff;
   border-bottom: 1px solid var(--line);
@@ -199,8 +200,36 @@ button::-moz-focus-inner { border: 0; padding: 0; }
 .layout {
   display: grid;
   grid-template-columns: 178px 1fr 320px;
-  height: calc(100% - 50px);
+  flex: 1 1 auto;
   min-height: 0;
+}
+
+/* The page is a column: the app bar takes the height it needs and the
+   workspace gets the rest. A fixed 50px bar overflowed whenever its buttons
+   wrapped, which happens on narrower windows and on Windows, where display
+   scaling (125-150%) and Segoe UI's wider glyphs leave fewer CSS pixels. */
+@media screen {
+  body { display: flex; flex-direction: column; overflow: hidden; }
+}
+
+/* Narrower windows: give the canvas room and keep the bar on one line for
+   as long as possible before letting it wrap. */
+@media screen and (max-width: 1360px) {
+  .layout { grid-template-columns: 160px 1fr 290px; }
+  .app-bar { gap: 10px; padding: 0 10px; }
+  .app-actions { gap: 5px; }
+  .brand span { display: none; }
+  .model-name { min-width: 110px; }
+  .select-btn { max-width: 150px; }
+}
+@media screen and (max-width: 1100px) {
+  .layout { grid-template-columns: 150px 1fr 260px; }
+  .app-bar { padding: 6px 10px; align-items: flex-start; }
+  .brand { padding-top: 6px; }
+  .app-actions { justify-content: flex-end; }
+  .btn { padding: 5px 8px; }
+  .select-btn { padding-top: 5px; padding-bottom: 5px; max-width: 130px; }
+  .sep { display: none; }
 }
 
 /* ------------------------------- palette --------------------------------- */
