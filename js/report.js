@@ -147,6 +147,115 @@ window.TM = window.TM || {};
    * @param opts.interactive when true, each finding gets a CVSS v4.0 entry form
    *        (used in the app; downloaded reports show the stored values instead).
    */
+
+  /* ---------------------------------------------------------------------
+   * Threat scenarios (section 4.1 - 4.3)
+   * ------------------------------------------------------------------- */
+  var SCENARIO_INTRO = 'Every element was swept with STRIDE (section 4.4). Read one by one, that is a long list, so ' +
+    'it is grouped here the way an attacker meets it. At each entry point, one scenario per STRIDE category covers ' +
+    'the flow that crosses into the system and the element it lands on. Along an attack chain, the attacker first ' +
+    'gets a foothold at an entry point and then moves along the data flows to a part no entry point reaches ' +
+    'directly; its exploitability is one level below that foothold. Chains are how the safety parts behind the ' +
+    'entry points stay in scope: the sequence of events of ISO 14971, and the vulnerability chaining FDA asks ' +
+    'testing to exercise (premarket guidance V.C). A scenario takes the security risk of its worst threat; a chain ' +
+    'takes the risk of the chain as a whole.';
+
+  function scenarioMembersMd(sc) {
+    return sc.members.map(function (f) {
+      return f.ref + ' ' + String(f.severity.label) + (f.safetyHandoff ? ' (' + f.handoff.ref + ')' : '');
+    }).join(', ');
+  }
+
+  function scenariosMd(L, a) {
+    var S = a.scenarios;
+    L.push(SCENARIO_INTRO);
+    L.push('');
+    L.push('### 4.1 At the entry points');
+    L.push('');
+    if (!S.entries.length) {
+      L.push('_No entry points on the diagram: no flow crosses a trust boundary or starts at an untrusted actor._');
+      L.push('');
+    } else {
+      L.push('| Scenario | Path | Security risk | Safety | Threats |');
+      L.push('| --- | --- | --- | --- | --- |');
+      S.entries.forEach(function (sc) {
+        L.push('| **' + sc.id + '** ' + md(sc.title) + ' | ' + md(sc.path.join(' → ')) + ' | ' + md(sc.severity.label) +
+          ' | ' + (sc.safety ? 'Hand-off' : '—') + ' | ' + md(scenarioMembersMd(sc)) + ' |');
+      });
+      L.push('');
+    }
+    L.push('### 4.2 Along attack chains');
+    L.push('');
+    if (!S.chains.length) {
+      L.push('_No safety-relevant part sits behind the entry points, so there are no chains to follow._');
+      L.push('');
+    } else {
+      L.push('| Scenario | Path | Security risk | Safety | Threats |');
+      L.push('| --- | --- | --- | --- | --- |');
+      S.chains.forEach(function (sc) {
+        L.push('| **' + sc.id + '** ' + md(sc.title) + ' | ' + md(sc.path.join(' → ')) + ' | ' + md(sc.severity.label) +
+          ' (' + sc.severity.exploitability + '×' + sc.severity.impact + ': ' + md(sc.exploitReason) + ') | ' +
+          (sc.safety ? 'Hand-off' : '—') + ' | ' + md(scenarioMembersMd(sc)) + ' |');
+      });
+      L.push('');
+    }
+    L.push('### 4.3 Analysed, but on no attack path');
+    L.push('');
+    if (!S.offPath.length) {
+      L.push('Every threat in the register belongs to at least one scenario.');
+    } else {
+      L.push('These elements were swept with STRIDE like the rest, but no entry point or chain reaches them on the ' +
+        'diagram. Their threats stay in the register (section 4.4). If one of them is reachable in practice, draw the flow.');
+      L.push('');
+      S.offPath.forEach(function (o) {
+        L.push('- **' + o.label + '** (' + typeLabel(o.type) + '): ' + o.findings.map(function (f) {
+          return f.ref + ' ' + f.severity.label;
+        }).join(', '));
+      });
+    }
+    L.push('');
+  }
+
+  function scenariosHTML(a) {
+    var S = a.scenarios;
+    var out = [];
+    function link(f) {
+      return '<a href="#threat-' + esc(f.ref) + '" class="scenario-member" title="' + esc(f.title) + '">' + esc(f.ref) +
+        '</a> ' + sevPill(f.severity);
+    }
+    function table(list, chain) {
+      out.push('<table class="scenarios"><thead><tr><th>Scenario</th><th>Path</th><th>Security risk</th><th>Safety</th><th>Threats</th></tr></thead><tbody>');
+      list.forEach(function (sc) {
+        out.push('<tr><td>' + catTag(sc.category) + ' <b>' + esc(sc.id) + '</b> ' + esc(sc.title) + '</td><td>' +
+          esc(sc.path.join(' → ')) + '</td><td>' + sevPill(sc.severity) +
+          (chain ? '<div class="muted">' + esc(sc.severity.exploitability + '×' + sc.severity.impact + ': ' + sc.exploitReason) + '</div>' : '') +
+          '</td><td>' + (sc.safety ? '<span class="safety-flag">Hand-off</span>' : '—') + '</td><td>' +
+          sc.members.map(link).join(' ') + '</td></tr>');
+      });
+      out.push('</tbody></table>');
+    }
+    out.push('<p>' + esc(SCENARIO_INTRO) + '</p>');
+    out.push('<h3>4.1 At the entry points</h3>');
+    if (S.entries.length) table(S.entries, false);
+    else out.push('<p class="muted">No entry points on the diagram: no flow crosses a trust boundary or starts at an untrusted actor.</p>');
+    out.push('<h3>4.2 Along attack chains</h3>');
+    if (S.chains.length) table(S.chains, true);
+    else out.push('<p class="muted">No safety-relevant part sits behind the entry points, so there are no chains to follow.</p>');
+    out.push('<h3>4.3 Analysed, but on no attack path</h3>');
+    if (!S.offPath.length) {
+      out.push('<p>Every threat in the register belongs to at least one scenario.</p>');
+    } else {
+      out.push('<p class="muted">These elements were swept with STRIDE like the rest, but no entry point or chain reaches ' +
+        'them on the diagram. Their threats stay in the register (section 4.4). If one of them is reachable in practice, draw the flow.</p><ul>');
+      S.offPath.forEach(function (o) {
+        out.push('<li><b>' + esc(o.label) + '</b> <span class="muted">(' + typeLabel(o.type) + ')</span> ' +
+          o.findings.map(link).join(' ') + '</li>');
+      });
+      out.push('</ul>');
+    }
+    return out.join('\n');
+  }
+
   TM.buildReportHTML = function (model, a, opts) {
     opts = opts || {};
     var meta = model.meta || {};
@@ -165,7 +274,7 @@ window.TM = window.TM || {};
     if (meta.scope) out.push('<dt>Scope</dt><dd>' + esc(meta.scope) + '</dd>');
     out.push('<dt>Assumptions</dt><dd>' + esc(networkLine(model)) +
       (meta.assumptions ? '<br>' + esc(meta.assumptions) : '') + '</dd>');
-    out.push('<dt>Methodology</dt><dd>STRIDE per element (Spoofing, Tampering, Repudiation, Information disclosure, Denial of service, Elevation of privilege)' +
+    out.push('<dt>Methodology</dt><dd>STRIDE per element (Spoofing, Tampering, Repudiation, Information disclosure, Denial of service, Elevation of privilege), read as threat scenarios at the entry points and along attack chains' +
       (meta.methodologyRationale ? '<br><span class="muted">Rationale:</span> ' + esc(meta.methodologyRationale) : '') + '</dd>');
     if (meta.safetyDoc || meta.safetyDocRef) {
       out.push('<dt>Safety risk management file</dt><dd>' +
@@ -202,13 +311,17 @@ window.TM = window.TM || {};
       pl(a.stats.flows, 'data flow', 'data flows') + ' — inside <b>' + a.stats.boundaries + '</b> trust ' +
       noun(a.stats.boundaries, 'boundary', 'boundaries') + ', with <b>' + a.stats.assets + '</b> ' +
       noun(a.stats.assets, 'element', 'elements') + ' marked as ' + noun(a.stats.assets, 'an asset', 'assets') + '. <b>' +
-      a.stats.total + '</b> ' + noun(a.stats.total, 'threat was', 'threats were') + ' identified.</p>');
+      a.stats.total + '</b> ' + noun(a.stats.total, 'threat was', 'threats were') + ' identified, grouped into <b>' +
+      a.scenarios.stats.total + '</b> threat ' + noun(a.scenarios.stats.total, 'scenario', 'scenarios') + ': ' +
+      a.scenarios.stats.entries + ' at the entry points and ' + a.scenarios.stats.chains + ' along attack chains (section 4).</p>');
 
     out.push('<table><thead><tr><th>Security risk</th>' +
       a.stats.levels.map(function (lv) {
         return '<th class="num"><span class="level-swatch" style="background:' + esc(lv.color) + '"></span>' + esc(lv.label) + '</th>';
       }).join('') +
-      '<th class="num">Total</th></tr></thead><tbody><tr><td>Threats</td>' +
+      '<th class="num">Total</th></tr></thead><tbody><tr><td>Threat scenarios</td>' +
+      a.stats.levels.map(function (lv) { return '<td class="num">' + (a.scenarios.stats.byLevel[lv.label] || 0) + '</td>'; }).join('') +
+      '<td class="num"><b>' + a.scenarios.stats.total + '</b></td></tr><tr><td>Individual threats</td>' +
       a.stats.levels.map(function (lv) { return '<td class="num">' + lv.count + '</td>'; }).join('') +
       '<td class="num"><b>' + a.stats.total + '</b></td></tr></tbody></table>');
 
@@ -382,7 +495,11 @@ window.TM = window.TM || {};
     out.push('</tbody></table>');
 
     /* ---- findings ---- */
-    out.push('<h2>4. Threats and recommended mitigations</h2>');
+    out.push('<h2>4. Threat scenarios and recommended mitigations</h2>');
+    out.push(scenariosHTML(a));
+    out.push('<h3>4.4 Threat register by element</h3>');
+    out.push('<p class="muted">Every threat the STRIDE-per-element sweep raised, with its rating, mitigations and decision. ' +
+      'The scenarios above point here by threat ID.</p>');
     if (!a.findings.length) {
       out.push('<p>No threats were raised. With a diagram this size that usually means the security ' +
         'categories have not been filled in yet — see the coverage gaps below.</p>');
@@ -396,12 +513,13 @@ window.TM = window.TM || {};
       order.forEach(function (id) {
         var list = byElement[id];
         var elx = TM.elementById(model, id);
-        out.push('<h3>' + esc(list[0].elementLabel) + ' <span class="muted">(' + typeLabel(list[0].elementType) + ')</span></h3>');
+        out.push('<h4 class="register-element">' + esc(list[0].elementLabel) + ' <span class="muted">(' + typeLabel(list[0].elementType) + ')</span></h4>');
         if (elx && elx.description) out.push('<p class="muted">' + esc(elx.description) + '</p>');
         list.forEach(function (f) {
-          out.push('<div class="finding" style="border-left-color:' + esc(f.severity.color) + '">');
+          out.push('<div class="finding" id="threat-' + esc(f.ref) + '" style="border-left-color:' + esc(f.severity.color) + '">');
           out.push('<div class="finding-head">' + catTag(f.category) + ' <strong>' + esc(f.ref) + ' · ' +
             esc(f.title) + '</strong> ' + sevPill(f.severity) + ' ' + handoffChip(f) + ' ' +
+            (f.scenarios && f.scenarios.length ? '<span class="muted">in ' + esc(f.scenarios.join(', ')) + '</span> ' : '') +
             sevNote(f.severity) +
             ' <span class="muted">' + esc(TM.STRIDE[f.category].name) + ' — ' + esc(TM.STRIDE[f.category].property) + '</span></div>');
           out.push('<div>' + esc(f.threat) + '</div>');
@@ -1158,7 +1276,7 @@ window.TM = window.TM || {};
       L.push('- **Safety risk management file:** ' + (meta.safetyDoc || 'Not named') +
         (meta.safetyDocRef ? ' (' + meta.safetyDocRef + ')' : ''));
     }
-    L.push('- **Methodology:** STRIDE per element' +
+    L.push('- **Methodology:** STRIDE per element, read as threat scenarios at the entry points and along attack chains' +
       (meta.methodologyRationale ? '. Rationale: ' + meta.methodologyRationale : ''));
     L.push('- **Security risk scale:** ' + a.profile.name +
       (a.stats.scored ? ' (' + a.stats.scored + ' of ' + a.stats.total + ' threats scored with CVSS v4.0)' : ''));
@@ -1177,7 +1295,9 @@ window.TM = window.TM || {};
     L.push('| Data flows | ' + a.stats.flows + ' |');
     L.push('| Trust boundaries | ' + a.stats.boundaries + ' |');
     L.push('| Assets | ' + a.stats.assets + ' |');
-    L.push('| Threats identified | ' + a.stats.total + ' |');
+    L.push('| Threat scenarios (section 4) | ' + a.scenarios.stats.total + ' — ' + a.scenarios.stats.entries +
+      ' at entry points, ' + a.scenarios.stats.chains + ' along attack chains |');
+    L.push('| Individual threats in the register (section 4.4) | ' + a.stats.total + ' |');
     L.push('| Threats handed off to the safety file (impact High through a safety function) | ' + a.stats.safety + ' |');
     L.push('| Safety-relevant elements | ' + a.stats.safetyElements + ' |');
     L.push('| Threats with a recorded decision and residual risk | ' + a.stats.treated + ' |');
@@ -1185,7 +1305,8 @@ window.TM = window.TM || {};
     L.push('');
     L.push('| Security risk | ' + a.stats.levels.map(function (lv) { return md(lv.label); }).join(' | ') + ' |');
     L.push('| --- |' + a.stats.levels.map(function () { return ' --- |'; }).join(''));
-    L.push('| Threats | ' + a.stats.levels.map(function (lv) { return lv.count; }).join(' | ') + ' |');
+    L.push('| Threat scenarios | ' + a.stats.levels.map(function (lv) { return a.scenarios.stats.byLevel[lv.label] || 0; }).join(' | ') + ' |');
+    L.push('| Individual threats | ' + a.stats.levels.map(function (lv) { return lv.count; }).join(' | ') + ' |');
     L.push('');
     matrixMd(L, a, false);
     L.push('');
@@ -1311,7 +1432,13 @@ window.TM = window.TM || {};
     });
     L.push('');
 
-    L.push('## 4. Threats and recommended mitigations');
+    L.push('## 4. Threat scenarios and recommended mitigations');
+    L.push('');
+    scenariosMd(L, a);
+    L.push('### 4.4 Threat register by element');
+    L.push('');
+    L.push('Every threat the STRIDE-per-element sweep raised, with its rating, mitigations and decision. ' +
+      'The scenarios above point here by threat ID.');
     L.push('');
     if (!a.findings.length) {
       L.push('_No threats were raised — fill in the security categories on each element._');
@@ -1326,12 +1453,13 @@ window.TM = window.TM || {};
       order.forEach(function (id) {
         var list = byElement[id];
         var elx = TM.elementById(model, id);
-        L.push('### ' + list[0].elementLabel + ' (' + typeLabel(list[0].elementType) + ')');
+        L.push('#### ' + list[0].elementLabel + ' (' + typeLabel(list[0].elementType) + ')');
         L.push('');
         if (elx && elx.description) { L.push('_' + elx.description + '_'); L.push(''); }
         list.forEach(function (f) {
-          L.push('#### ' + f.ref + ' · [' + f.category + '] ' + f.title + ' — **' +
-            String(f.severity.label).toUpperCase() + '**');
+          L.push('##### ' + f.ref + ' · [' + f.category + '] ' + f.title + ' — **' +
+            String(f.severity.label).toUpperCase() + '**' +
+            (f.scenarios && f.scenarios.length ? ' · in ' + f.scenarios.join(', ') : ''));
           L.push('');
           L.push('Exploitability **' + f.exploitability + '** × security impact **' + f.impact + '**' +
             (f.severity.source === 'CVSS 4.0' ? ' (security risk taken from CVSS v4.0)' : '') +
@@ -1718,7 +1846,7 @@ window.TM = window.TM || {};
       'Crosses boundary', 'Via flow', 'Existing controls', 'Recommended mitigations',
       'FDA security objective', 'FDA control category', 'Lifecycle stage', 'Multi-patient harm',
       'Security use cases', 'Decision', 'Implemented control', 'Residual security risk', 'Rationale',
-      'Verification evidence', 'Safety disposition', 'Data flow', 'Entry point', 'Attack surface', 'Trust boundaries crossed (IDs)', 'Marked as asset', 'Security relevance', 'Rule id'];
+      'Verification evidence', 'Safety disposition', 'Data flow', 'Entry point', 'Attack surface', 'Trust boundaries crossed (IDs)', 'Marked as asset', 'Security relevance', 'Rule id', 'Threat scenarios'];
     var rows = [head];
     var assetOf = {};
     a.assets.forEach(function (r) { assetOf[r.id] = r; });
@@ -1752,7 +1880,8 @@ window.TM = window.TM || {};
         f.path.boundaries.join('; '),
         assetOf[f.elementId] && assetOf[f.elementId].marked ? 'Yes' : 'No',
         assetOf[f.elementId] ? focusText(assetOf[f.elementId]) : '',
-        f.ruleId
+        f.ruleId,
+        (f.scenarios || []).join('; ')
       ]);
     });
     return toCSV(rows);

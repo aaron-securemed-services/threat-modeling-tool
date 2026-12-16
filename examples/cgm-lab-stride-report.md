@@ -1,6 +1,6 @@
 # CGM lab — GlucoSense CGM-3000 (worked example)
 
-STRIDE threat model report — generated 2026-12-16 04:18
+STRIDE threat model report — generated 2026-12-16 23:08
 
 - **System:** Continuous glucose monitoring appliance: a wearable BLE sensor, an MQTT telemetry backbone, an HL7 clinical interface, and a web + bedside-kiosk console, all on one Raspberry Pi with its USB ports, Bluetooth radio and touchscreen live at the bedside.
 - **Author:** SecureMED teaching example (CGM-LAB-INT)
@@ -10,7 +10,7 @@ STRIDE threat model report — generated 2026-12-16 04:18
 - **Scope:** In scope: the appliance's web/kiosk console, HL7 listener, MQTT broker and telemetry, BLE advertiser, on-device config and user store, the host privilege model, and the Pi's physical interfaces — USB host ports, the on-board Bluetooth controller and the bedside touchscreen panel. Out of scope: the physical sensor hardware and adhesive, the upstream hospital EHR/LIS itself, the lab network fabric, and any real patient.
 - **Assumptions:** Networks are assumed hostile: an adversary can alter, drop and replay traffic. The network and the radio environment are hostile: any student on the lab network, and anyone within Bluetooth range, is a potential adversary. Nobody watches the bedside continuously. Clinicians act on what the display shows and cannot tell a forged reading from a real one. The Raspberry Pi OS and its packages are as shipped in the lab image.
 - **Safety risk management file:** CGM-3000 Risk Management File (ISO 14971) (RMF-CGM-3000 rev A)
-- **Methodology:** STRIDE per element. Rationale: STRIDE per element. The lab's flaws are interface flaws (an unauthenticated broker, a cleartext console, an open HL7 listener) and a per-element sweep finds those systematically. The physical interfaces are drawn as elements so the same method covers them. Findings a student confirms by exploiting them are scored with CVSS v4.0.
+- **Methodology:** STRIDE per element, read as threat scenarios at the entry points and along attack chains. Rationale: STRIDE per element. The lab's flaws are interface flaws (an unauthenticated broker, a cleartext console, an open HL7 listener) and a per-element sweep finds those systematically. The physical interfaces are drawn as elements so the same method covers them. Findings a student confirms by exploiting them are scored with CVSS v4.0.
 - **Security risk scale:** Built-in exploitability × impact matrix (2 of 385 threats scored with CVSS v4.0)
 - **Risk acceptance:** Residual risk up to Medium is acceptable. Teaching criteria: residual Medium or below is acceptable; High and Critical have to be mitigated before the appliance could be considered for clinical use. Every threat to the alarm path is carried into the hazard analysis by its SEC-HAZ reference.
 
@@ -22,7 +22,8 @@ STRIDE threat model report — generated 2026-12-16 04:18
 | Data flows | 24 |
 | Trust boundaries | 4 |
 | Assets | 4 |
-| Threats identified | 385 |
+| Threat scenarios (section 4) | 110 — 88 at entry points, 22 along attack chains |
+| Individual threats in the register (section 4.4) | 385 |
 | Threats handed off to the safety file (impact High through a safety function) | 196 |
 | Safety-relevant elements | 22 |
 | Threats with a recorded decision and residual risk | 3 |
@@ -30,7 +31,8 @@ STRIDE threat model report — generated 2026-12-16 04:18
 
 | Security risk | Critical | High | Medium | Low | Info |
 | --- | --- | --- | --- | --- | --- |
-| Threats | 167 | 130 | 50 | 38 | 0 |
+| Threat scenarios | 42 | 44 | 22 | 2 | 0 |
+| Individual threats | 167 | 130 | 50 | 38 | 0 |
 
 | Exploitability \ Impact | Low (L) | Medium (M) | High (H) |
 | --- | --- | --- | --- |
@@ -221,13 +223,153 @@ This is what was marked as an asset or flagged as security-relevant, plus what t
 | Auto-mount + udev rule execution | Data flow | · | 3 | · | 3 | 2 | · |
 | HCI advertising control | Data flow | · | 1 | · | 1 | 1 | · |
 
-## 4. Threats and recommended mitigations
+## 4. Threat scenarios and recommended mitigations
 
-### Web admin console (Flask) (Process)
+Every element was swept with STRIDE (section 4.4). Read one by one, that is a long list, so it is grouped here the way an attacker meets it. At each entry point, one scenario per STRIDE category covers the flow that crosses into the system and the element it lands on. Along an attack chain, the attacker first gets a foothold at an entry point and then moves along the data flows to a part no entry point reaches directly; its exploitability is one level below that foothold. Chains are how the safety parts behind the entry points stay in scope: the sequence of events of ISO 14971, and the vulnerability chaining FDA asks testing to exercise (premarket guidance V.C). A scenario takes the security risk of its worst threat; a chain takes the risk of the chain as a whole.
+
+### 4.1 At the entry points
+
+| Scenario | Path | Security risk | Safety | Threats |
+| --- | --- | --- | --- | --- |
+| **E1-S** Spoofing through E1 "HTTP attack surface" into Web admin console (Flask) | E1 HTTP attack surface → Web admin console (Flask) | Critical | Hand-off | T-08 Critical (SEC-HAZ-002) |
+| **E1-T** Tampering through E1 "HTTP attack surface" into Web admin console (Flask) | E1 HTTP attack surface → Web admin console (Flask) | Critical | Hand-off | T-09 Critical (SEC-HAZ-003), T-10 Critical (SEC-HAZ-004), T-16 Critical (SEC-HAZ-006), T-17 Critical (SEC-HAZ-007), T-19 Critical (SEC-HAZ-008), T-205 High, T-206 High, T-211 High |
+| **E1-R** Repudiation through E1 "HTTP attack surface" into Web admin console (Flask) | E1 HTTP attack surface → Web admin console (Flask) | Medium | — | T-11 Medium |
+| **E1-I** Information disclosure through E1 "HTTP attack surface" into Web admin console (Flask) | E1 HTTP attack surface → Web admin console (Flask) | High | — | T-207 High, T-208 High, T-12 High, T-13 High, T-18 High |
+| **E1-D** Denial of service through E1 "HTTP attack surface" into Web admin console (Flask) | E1 HTTP attack surface → Web admin console (Flask) | Critical | Hand-off | T-14 Critical (SEC-HAZ-005), T-20 Critical (SEC-HAZ-009), T-209 High, T-210 High |
+| **E1-E** Elevation of privilege through E1 "HTTP attack surface" into Web admin console (Flask) | E1 HTTP attack surface → Web admin console (Flask) | High | — | T-15 High |
+| **E2-S** Spoofing through E2 "Console session" into Web admin console (Flask) and Clinician / caregiver | E2 Console session → Web admin console (Flask) → Clinician / caregiver | Critical | Hand-off | T-08 Critical (SEC-HAZ-002), T-04 High (SEC-HAZ-001) |
+| **E2-T** Tampering through E2 "Console session" into Web admin console (Flask) and Clinician / caregiver | E2 Console session → Web admin console (Flask) → Clinician / caregiver | Critical | Hand-off | T-09 Critical (SEC-HAZ-003), T-212 Critical (SEC-HAZ-124), T-213 Critical (SEC-HAZ-125), T-218 Critical (SEC-HAZ-128), T-219 Critical (SEC-HAZ-129), T-10 Critical (SEC-HAZ-004), T-16 Critical (SEC-HAZ-006), T-17 Critical (SEC-HAZ-007), T-19 Critical (SEC-HAZ-008) |
+| **E2-R** Repudiation through E2 "Console session" into Web admin console (Flask) and Clinician / caregiver | E2 Console session → Web admin console (Flask) → Clinician / caregiver | Medium | — | T-11 Medium, T-05 Low |
+| **E2-I** Information disclosure through E2 "Console session" into Web admin console (Flask) and Clinician / caregiver | E2 Console session → Web admin console (Flask) → Clinician / caregiver | High | — | T-214 High, T-215 High, T-12 High, T-13 High, T-18 High |
+| **E2-D** Denial of service through E2 "Console session" into Web admin console (Flask) and Clinician / caregiver | E2 Console session → Web admin console (Flask) → Clinician / caregiver | Critical | Hand-off | T-216 Critical (SEC-HAZ-126), T-217 Critical (SEC-HAZ-127), T-220 Critical (SEC-HAZ-130), T-14 Critical (SEC-HAZ-005), T-20 Critical (SEC-HAZ-009) |
+| **E2-E** Elevation of privilege through E2 "Console session" into Web admin console (Flask) and Clinician / caregiver | E2 Console session → Web admin console (Flask) → Clinician / caregiver | High | — | T-15 High |
+| **E3-S** Spoofing through E3 "Bedside interaction" into Bedside kiosk (Chromium / matchbox on DSI panel) and Clinician / caregiver | E3 Bedside interaction → Bedside kiosk (Chromium / matchbox on DSI panel) → Clinician / caregiver | Critical | Hand-off | T-68 Critical (SEC-HAZ-043), T-69 Critical (SEC-HAZ-044), T-82 Critical (SEC-HAZ-054), T-367 Critical (SEC-HAZ-058), T-382 Critical (SEC-HAZ-060), T-04 High (SEC-HAZ-001) |
+| **E3-T** Tampering through E3 "Bedside interaction" into Bedside kiosk (Chromium / matchbox on DSI panel) and Clinician / caregiver | E3 Bedside interaction → Bedside kiosk (Chromium / matchbox on DSI panel) → Clinician / caregiver | Critical | Hand-off | T-221 Critical (SEC-HAZ-131), T-222 Critical (SEC-HAZ-132), T-227 Critical (SEC-HAZ-135), T-228 Critical (SEC-HAZ-136), T-230 Critical (SEC-HAZ-138), T-70 Critical (SEC-HAZ-045), T-71 Critical (SEC-HAZ-046), T-77 Critical (SEC-HAZ-049), T-78 Critical (SEC-HAZ-050), T-80 Critical (SEC-HAZ-052), T-84 Critical (SEC-HAZ-055) |
+| **E3-R** Repudiation through E3 "Bedside interaction" into Bedside kiosk (Chromium / matchbox on DSI panel) and Clinician / caregiver | E3 Bedside interaction → Bedside kiosk (Chromium / matchbox on DSI panel) → Clinician / caregiver | Medium | — | T-72 Medium, T-83 Medium, T-05 Low |
+| **E3-I** Information disclosure through E3 "Bedside interaction" into Bedside kiosk (Chromium / matchbox on DSI panel) and Clinician / caregiver | E3 Bedside interaction → Bedside kiosk (Chromium / matchbox on DSI panel) → Clinician / caregiver | High | — | T-223 High, T-224 High, T-73 High, T-74 High |
+| **E3-D** Denial of service through E3 "Bedside interaction" into Bedside kiosk (Chromium / matchbox on DSI panel) and Clinician / caregiver | E3 Bedside interaction → Bedside kiosk (Chromium / matchbox on DSI panel) → Clinician / caregiver | Critical | Hand-off | T-225 Critical (SEC-HAZ-133), T-226 Critical (SEC-HAZ-134), T-229 Critical (SEC-HAZ-137), T-231 Critical (SEC-HAZ-139), T-75 Critical (SEC-HAZ-047), T-81 Critical (SEC-HAZ-053), T-85 Critical (SEC-HAZ-056), T-86 Critical (SEC-HAZ-057) |
+| **E3-E** Elevation of privilege through E3 "Bedside interaction" into Bedside kiosk (Chromium / matchbox on DSI panel) and Clinician / caregiver | E3 Bedside interaction → Bedside kiosk (Chromium / matchbox on DSI panel) → Clinician / caregiver | Critical | Hand-off | T-76 Critical (SEC-HAZ-048), T-79 Critical (SEC-HAZ-051), T-368 Critical (SEC-HAZ-059) |
+| **E4-S** Spoofing through E4 "HL7 v2 query / result (MLLP)" into HL7 MLLP listener and Hospital LIS / EHR interface | E4 HL7 v2 query / result (MLLP) → HL7 MLLP listener → Hospital LIS / EHR interface | Critical | Hand-off | T-21 Critical (SEC-HAZ-010), T-22 Critical (SEC-HAZ-011), T-369 Critical (SEC-HAZ-018), T-06 High |
+| **E4-T** Tampering through E4 "HL7 v2 query / result (MLLP)" into HL7 MLLP listener and Hospital LIS / EHR interface | E4 HL7 v2 query / result (MLLP) → HL7 MLLP listener → Hospital LIS / EHR interface | Critical | Hand-off | T-232 Critical (SEC-HAZ-140), T-233 Critical (SEC-HAZ-141), T-238 Critical (SEC-HAZ-144), T-23 Critical (SEC-HAZ-012), T-24 Critical (SEC-HAZ-013), T-30 Critical (SEC-HAZ-015), T-31 Critical (SEC-HAZ-016) |
+| **E4-R** Repudiation through E4 "HL7 v2 query / result (MLLP)" into HL7 MLLP listener and Hospital LIS / EHR interface | E4 HL7 v2 query / result (MLLP) → HL7 MLLP listener → Hospital LIS / EHR interface | Medium | — | T-25 Medium, T-07 Medium |
+| **E4-I** Information disclosure through E4 "HL7 v2 query / result (MLLP)" into HL7 MLLP listener and Hospital LIS / EHR interface | E4 HL7 v2 query / result (MLLP) → HL7 MLLP listener → Hospital LIS / EHR interface | High | — | T-234 High, T-235 High, T-26 High, T-27 High |
+| **E4-D** Denial of service through E4 "HL7 v2 query / result (MLLP)" into HL7 MLLP listener and Hospital LIS / EHR interface | E4 HL7 v2 query / result (MLLP) → HL7 MLLP listener → Hospital LIS / EHR interface | Critical | Hand-off | T-236 Critical (SEC-HAZ-142), T-237 Critical (SEC-HAZ-143), T-239 Critical (SEC-HAZ-145), T-28 Critical (SEC-HAZ-014), T-32 Critical (SEC-HAZ-017) |
+| **E4-E** Elevation of privilege through E4 "HL7 v2 query / result (MLLP)" into HL7 MLLP listener and Hospital LIS / EHR interface | E4 HL7 v2 query / result (MLLP) → HL7 MLLP listener → Hospital LIS / EHR interface | High | — | T-29 High, T-370 High |
+| **E5-S** Spoofing through E5 "Diagnostic export / config read" into Device config (cgm.conf) and Web admin console (Flask) | E5 Diagnostic export / config read → Device config (cgm.conf) → Web admin console (Flask) | Critical | Hand-off | T-08 Critical (SEC-HAZ-002) |
+| **E5-T** Tampering through E5 "Diagnostic export / config read" into Device config (cgm.conf) and Web admin console (Flask) | E5 Diagnostic export / config read → Device config (cgm.conf) → Web admin console (Flask) | Critical | Hand-off | T-09 Critical (SEC-HAZ-003), T-10 Critical (SEC-HAZ-004), T-16 Critical (SEC-HAZ-006), T-17 Critical (SEC-HAZ-007), T-19 Critical (SEC-HAZ-008), T-243 High, T-107 High, T-108 High |
+| **E5-R** Repudiation through E5 "Diagnostic export / config read" into Device config (cgm.conf) and Web admin console (Flask) | E5 Diagnostic export / config read → Device config (cgm.conf) → Web admin console (Flask) | Medium | — | T-109 Medium, T-110 Medium, T-11 Medium |
+| **E5-I** Information disclosure through E5 "Diagnostic export / config read" into Device config (cgm.conf) and Web admin console (Flask) | E5 Diagnostic export / config read → Device config (cgm.conf) → Web admin console (Flask) | High | — | T-244 High, T-111 High, T-112 High, T-115 High, T-12 High, T-13 High, T-18 High |
+| **E5-D** Denial of service through E5 "Diagnostic export / config read" into Device config (cgm.conf) and Web admin console (Flask) | E5 Diagnostic export / config read → Device config (cgm.conf) → Web admin console (Flask) | Critical | Hand-off | T-14 Critical (SEC-HAZ-005), T-20 Critical (SEC-HAZ-009), T-245 High, T-113 High, T-114 High |
+| **E5-E** Elevation of privilege through E5 "Diagnostic export / config read" into Device config (cgm.conf) and Web admin console (Flask) | E5 Diagnostic export / config read → Device config (cgm.conf) → Web admin console (Flask) | High | — | T-15 High |
+| **E6-S** Spoofing through E6 "Forged-reading injection" into MQTT broker (mosquitto) | E6 Forged-reading injection → MQTT broker (mosquitto) | Critical | Hand-off | T-33 Critical (SEC-HAZ-020) |
+| **E6-T** Tampering through E6 "Forged-reading injection" into MQTT broker (mosquitto) | E6 Forged-reading injection → MQTT broker (mosquitto) | High | Hand-off | T-49 High (SEC-HAZ-031), T-259 Critical (SEC-HAZ-152), T-260 Critical (SEC-HAZ-153), T-265 Critical (SEC-HAZ-156), T-266 Critical (SEC-HAZ-157), T-268 Critical (SEC-HAZ-159), T-270 Critical (SEC-HAZ-161), T-34 Critical (SEC-HAZ-021), T-35 Critical (SEC-HAZ-022), T-41 Critical (SEC-HAZ-025), T-42 Critical (SEC-HAZ-026), T-45 Critical (SEC-HAZ-028), T-52 Critical (SEC-HAZ-033) |
+| **E6-R** Repudiation through E6 "Forged-reading injection" into MQTT broker (mosquitto) | E6 Forged-reading injection → MQTT broker (mosquitto) | Medium | — | T-36 Medium, T-48 Medium, T-51 Medium |
+| **E6-I** Information disclosure through E6 "Forged-reading injection" into MQTT broker (mosquitto) | E6 Forged-reading injection → MQTT broker (mosquitto) | High | — | T-261 High, T-262 High, T-37 High, T-38 High, T-44 High |
+| **E6-D** Denial of service through E6 "Forged-reading injection" into MQTT broker (mosquitto) | E6 Forged-reading injection → MQTT broker (mosquitto) | Critical | Hand-off | T-263 Critical (SEC-HAZ-154), T-264 Critical (SEC-HAZ-155), T-267 Critical (SEC-HAZ-158), T-269 Critical (SEC-HAZ-160), T-271 Critical (SEC-HAZ-162), T-39 Critical (SEC-HAZ-023), T-47 Critical (SEC-HAZ-030), T-50 Critical (SEC-HAZ-032), T-53 Critical (SEC-HAZ-034) |
+| **E6-E** Elevation of privilege through E6 "Forged-reading injection" into MQTT broker (mosquitto) | E6 Forged-reading injection → MQTT broker (mosquitto) | Critical | Hand-off | T-40 Critical (SEC-HAZ-024), T-43 Critical (SEC-HAZ-027), T-46 Critical (SEC-HAZ-029) |
+| **E7-S** Spoofing through E7 "Rogue HL7 query" into HL7 MLLP listener | E7 Rogue HL7 query → HL7 MLLP listener | Critical | Hand-off | T-21 Critical (SEC-HAZ-010), T-22 Critical (SEC-HAZ-011), T-371 Critical (SEC-HAZ-019) |
+| **E7-T** Tampering through E7 "Rogue HL7 query" into HL7 MLLP listener | E7 Rogue HL7 query → HL7 MLLP listener | Critical | Hand-off | T-23 Critical (SEC-HAZ-012), T-24 Critical (SEC-HAZ-013), T-30 Critical (SEC-HAZ-015), T-31 Critical (SEC-HAZ-016), T-288 High, T-289 High |
+| **E7-R** Repudiation through E7 "Rogue HL7 query" into HL7 MLLP listener | E7 Rogue HL7 query → HL7 MLLP listener | Medium | — | T-25 Medium |
+| **E7-I** Information disclosure through E7 "Rogue HL7 query" into HL7 MLLP listener | E7 Rogue HL7 query → HL7 MLLP listener | High | — | T-290 High, T-291 High, T-26 High, T-27 High |
+| **E7-D** Denial of service through E7 "Rogue HL7 query" into HL7 MLLP listener | E7 Rogue HL7 query → HL7 MLLP listener | Critical | Hand-off | T-28 Critical (SEC-HAZ-014), T-32 Critical (SEC-HAZ-017), T-292 High, T-293 High |
+| **E7-E** Elevation of privilege through E7 "Rogue HL7 query" into HL7 MLLP listener | E7 Rogue HL7 query → HL7 MLLP listener | High | — | T-29 High, T-372 High |
+| **E8-S** Spoofing through E8 "SSH foothold" into Host shell (biomed via SSH) | E8 SSH foothold → Host shell (biomed via SSH) | High | — | T-87 High |
+| **E8-T** Tampering through E8 "SSH foothold" into Host shell (biomed via SSH) | E8 SSH foothold → Host shell (biomed via SSH) | High | — | T-294 High, T-298 High, T-88 High, T-89 High, T-95 High, T-96 High |
+| **E8-R** Repudiation through E8 "SSH foothold" into Host shell (biomed via SSH) | E8 SSH foothold → Host shell (biomed via SSH) | Medium | — | T-90 Medium |
+| **E8-I** Information disclosure through E8 "SSH foothold" into Host shell (biomed via SSH) | E8 SSH foothold → Host shell (biomed via SSH) | High | — | T-295 High, T-91 High, T-92 High, T-97 High |
+| **E8-D** Denial of service through E8 "SSH foothold" into Host shell (biomed via SSH) | E8 SSH foothold → Host shell (biomed via SSH) | High | — | T-296 High, T-297 High, T-93 High |
+| **E8-E** Elevation of privilege through E8 "SSH foothold" into Host shell (biomed via SSH) | E8 SSH foothold → Host shell (biomed via SSH) | High | — | T-94 High, T-373 High |
+| **E9-S** Spoofing through E9 "Privilege escalation" into Root filesystem / sudoers (/etc/sudoers.d, /root) and Host shell (biomed via SSH) | E9 Privilege escalation → Root filesystem / sudoers (/etc/sudoers.d, /root) → Host shell (biomed via SSH) | High | — | T-87 High |
+| **E9-T** Tampering through E9 "Privilege escalation" into Root filesystem / sudoers (/etc/sudoers.d, /root) and Host shell (biomed via SSH) | E9 Privilege escalation → Root filesystem / sudoers (/etc/sudoers.d, /root) → Host shell (biomed via SSH) | High | — | T-299 High, T-302 High, T-128 High, T-129 High, T-88 High, T-89 High, T-95 High, T-96 High |
+| **E9-R** Repudiation through E9 "Privilege escalation" into Root filesystem / sudoers (/etc/sudoers.d, /root) and Host shell (biomed via SSH) | E9 Privilege escalation → Root filesystem / sudoers (/etc/sudoers.d, /root) → Host shell (biomed via SSH) | Medium | — | T-130 Medium, T-90 Medium |
+| **E9-I** Information disclosure through E9 "Privilege escalation" into Root filesystem / sudoers (/etc/sudoers.d, /root) and Host shell (biomed via SSH) | E9 Privilege escalation → Root filesystem / sudoers (/etc/sudoers.d, /root) → Host shell (biomed via SSH) | High | — | T-300 High, T-131 High, T-132 High, T-135 High, T-91 High, T-92 High, T-97 High |
+| **E9-D** Denial of service through E9 "Privilege escalation" into Root filesystem / sudoers (/etc/sudoers.d, /root) and Host shell (biomed via SSH) | E9 Privilege escalation → Root filesystem / sudoers (/etc/sudoers.d, /root) → Host shell (biomed via SSH) | High | — | T-301 High, T-133 High, T-134 High, T-93 High |
+| **E9-E** Elevation of privilege through E9 "Privilege escalation" into Root filesystem / sudoers (/etc/sudoers.d, /root) and Host shell (biomed via SSH) | E9 Privilege escalation → Root filesystem / sudoers (/etc/sudoers.d, /root) → Host shell (biomed via SSH) | High | — | T-94 High |
+| **E10-S** Spoofing through E10 "USB port access" into USB host ports (udev auto-mount) | E10 USB port access → USB host ports (udev auto-mount) | Critical | Hand-off | T-149 Critical (SEC-HAZ-072), T-150 Critical (SEC-HAZ-073), T-164 Critical (SEC-HAZ-084), T-374 Critical (SEC-HAZ-086) |
+| **E10-T** Tampering through E10 "USB port access" into USB host ports (udev auto-mount) | E10 USB port access → USB host ports (udev auto-mount) | Critical | Hand-off | T-151 Critical (SEC-HAZ-074), T-152 Critical (SEC-HAZ-075), T-160 Critical (SEC-HAZ-080), T-161 Critical (SEC-HAZ-081), T-162 Critical (SEC-HAZ-082), T-303 High, T-304 High, T-310 High |
+| **E10-R** Repudiation through E10 "USB port access" into USB host ports (udev auto-mount) | E10 USB port access → USB host ports (udev auto-mount) | Medium | — | T-153 Medium, T-165 Medium |
+| **E10-I** Information disclosure through E10 "USB port access" into USB host ports (udev auto-mount) | E10 USB port access → USB host ports (udev auto-mount) | High | — | T-305 High, T-306 High, T-307 High, T-154 High, T-155 High |
+| **E10-D** Denial of service through E10 "USB port access" into USB host ports (udev auto-mount) | E10 USB port access → USB host ports (udev auto-mount) | Critical | Hand-off | T-156 Critical (SEC-HAZ-076), T-163 Critical (SEC-HAZ-083), T-166 Critical (SEC-HAZ-085), T-308 High, T-309 High |
+| **E10-E** Elevation of privilege through E10 "USB port access" into USB host ports (udev auto-mount) | E10 USB port access → USB host ports (udev auto-mount) | Critical | Hand-off | T-157 Critical (SEC-HAZ-077), T-158 Critical (SEC-HAZ-078), T-159 Critical (SEC-HAZ-079), T-375 Critical (SEC-HAZ-087), T-376 Critical (SEC-HAZ-088) |
+| **E11-S** Spoofing through E11 "Bluetooth pairing / GATT access" into Bluetooth stack (BlueZ / bluetoothd, root) | E11 Bluetooth pairing / GATT access → Bluetooth stack (BlueZ / bluetoothd, root) | Critical | Hand-off | T-167 Critical (SEC-HAZ-089), T-168 Critical (SEC-HAZ-090), T-185 Critical (SEC-HAZ-103), T-377 Critical (SEC-HAZ-104), T-385 Critical (SEC-HAZ-107) |
+| **E11-T** Tampering through E11 "Bluetooth pairing / GATT access" into Bluetooth stack (BlueZ / bluetoothd, root) | E11 Bluetooth pairing / GATT access → Bluetooth stack (BlueZ / bluetoothd, root) | Critical | Hand-off | T-169 Critical (SEC-HAZ-091), T-170 Critical (SEC-HAZ-092), T-178 Critical (SEC-HAZ-097), T-179 Critical (SEC-HAZ-098), T-181 Critical (SEC-HAZ-099), T-183 Critical (SEC-HAZ-101), T-311 High, T-312 High, T-317 High, T-318 High |
+| **E11-R** Repudiation through E11 "Bluetooth pairing / GATT access" into Bluetooth stack (BlueZ / bluetoothd, root) | E11 Bluetooth pairing / GATT access → Bluetooth stack (BlueZ / bluetoothd, root) | Medium | — | T-171 Medium, T-186 Medium |
+| **E11-I** Information disclosure through E11 "Bluetooth pairing / GATT access" into Bluetooth stack (BlueZ / bluetoothd, root) | E11 Bluetooth pairing / GATT access → Bluetooth stack (BlueZ / bluetoothd, root) | High | — | T-313 High, T-314 High, T-172 High, T-173 High, T-180 High |
+| **E11-D** Denial of service through E11 "Bluetooth pairing / GATT access" into Bluetooth stack (BlueZ / bluetoothd, root) | E11 Bluetooth pairing / GATT access → Bluetooth stack (BlueZ / bluetoothd, root) | Critical | Hand-off | T-174 Critical (SEC-HAZ-093), T-182 Critical (SEC-HAZ-100), T-184 Critical (SEC-HAZ-102), T-315 High, T-316 High |
+| **E11-E** Elevation of privilege through E11 "Bluetooth pairing / GATT access" into Bluetooth stack (BlueZ / bluetoothd, root) | E11 Bluetooth pairing / GATT access → Bluetooth stack (BlueZ / bluetoothd, root) | Critical | Hand-off | T-175 Critical (SEC-HAZ-094), T-176 Critical (SEC-HAZ-095), T-177 Critical (SEC-HAZ-096), T-378 Critical (SEC-HAZ-105), T-379 Critical (SEC-HAZ-106) |
+| **E12-S** Spoofing through E12 "Unattended panel use" into Touchscreen HMI (DSI panel + libinput) | E12 Unattended panel use → Touchscreen HMI (DSI panel + libinput) | Critical | Hand-off | T-187 Critical (SEC-HAZ-108), T-188 Critical (SEC-HAZ-109), T-200 Critical (SEC-HAZ-118), T-380 Critical (SEC-HAZ-122) |
+| **E12-T** Tampering through E12 "Unattended panel use" into Touchscreen HMI (DSI panel + libinput) | E12 Unattended panel use → Touchscreen HMI (DSI panel + libinput) | Critical | Hand-off | T-189 Critical (SEC-HAZ-110), T-190 Critical (SEC-HAZ-111), T-196 Critical (SEC-HAZ-114), T-197 Critical (SEC-HAZ-115), T-198 Critical (SEC-HAZ-116), T-202 Critical (SEC-HAZ-119), T-319 High, T-320 High |
+| **E12-R** Repudiation through E12 "Unattended panel use" into Touchscreen HMI (DSI panel + libinput) | E12 Unattended panel use → Touchscreen HMI (DSI panel + libinput) | Medium | — | T-191 Medium, T-201 Medium |
+| **E12-I** Information disclosure through E12 "Unattended panel use" into Touchscreen HMI (DSI panel + libinput) | E12 Unattended panel use → Touchscreen HMI (DSI panel + libinput) | High | — | T-321 High, T-322 High, T-323 High, T-192 High, T-193 High |
+| **E12-D** Denial of service through E12 "Unattended panel use" into Touchscreen HMI (DSI panel + libinput) | E12 Unattended panel use → Touchscreen HMI (DSI panel + libinput) | Critical | Hand-off | T-194 Critical (SEC-HAZ-112), T-199 Critical (SEC-HAZ-117), T-203 Critical (SEC-HAZ-120), T-204 Critical (SEC-HAZ-121), T-324 High, T-325 High |
+| **E12-E** Elevation of privilege through E12 "Unattended panel use" into Touchscreen HMI (DSI panel + libinput) | E12 Unattended panel use → Touchscreen HMI (DSI panel + libinput) | Critical | Hand-off | T-195 Critical (SEC-HAZ-113), T-381 Critical (SEC-HAZ-123) |
+| **E13-S** Spoofing through E13 "Paired HID input" into Bedside kiosk (Chromium / matchbox on DSI panel) | E13 Paired HID input → Bedside kiosk (Chromium / matchbox on DSI panel) | Critical | Hand-off | T-68 Critical (SEC-HAZ-043), T-69 Critical (SEC-HAZ-044), T-82 Critical (SEC-HAZ-054), T-382 Critical (SEC-HAZ-060), T-383 Critical (SEC-HAZ-061) |
+| **E13-T** Tampering through E13 "Paired HID input" into Bedside kiosk (Chromium / matchbox on DSI panel) | E13 Paired HID input → Bedside kiosk (Chromium / matchbox on DSI panel) | Critical | Hand-off | T-344 Critical (SEC-HAZ-190), T-347 Critical (SEC-HAZ-192), T-348 Critical (SEC-HAZ-193), T-349 Critical (SEC-HAZ-194), T-70 Critical (SEC-HAZ-045), T-71 Critical (SEC-HAZ-046), T-77 Critical (SEC-HAZ-049), T-78 Critical (SEC-HAZ-050), T-80 Critical (SEC-HAZ-052), T-84 Critical (SEC-HAZ-055) |
+| **E13-R** Repudiation through E13 "Paired HID input" into Bedside kiosk (Chromium / matchbox on DSI panel) | E13 Paired HID input → Bedside kiosk (Chromium / matchbox on DSI panel) | Medium | — | T-72 Medium, T-83 Medium |
+| **E13-I** Information disclosure through E13 "Paired HID input" into Bedside kiosk (Chromium / matchbox on DSI panel) | E13 Paired HID input → Bedside kiosk (Chromium / matchbox on DSI panel) | High | — | T-345 High, T-73 High, T-74 High |
+| **E13-D** Denial of service through E13 "Paired HID input" into Bedside kiosk (Chromium / matchbox on DSI panel) | E13 Paired HID input → Bedside kiosk (Chromium / matchbox on DSI panel) | Critical | Hand-off | T-346 Critical (SEC-HAZ-191), T-350 Critical (SEC-HAZ-195), T-351 Critical (SEC-HAZ-196), T-75 Critical (SEC-HAZ-047), T-81 Critical (SEC-HAZ-053), T-85 Critical (SEC-HAZ-056), T-86 Critical (SEC-HAZ-057) |
+| **E13-E** Elevation of privilege through E13 "Paired HID input" into Bedside kiosk (Chromium / matchbox on DSI panel) | E13 Paired HID input → Bedside kiosk (Chromium / matchbox on DSI panel) | Critical | Hand-off | T-76 Critical (SEC-HAZ-048), T-79 Critical (SEC-HAZ-051), T-384 Critical (SEC-HAZ-062) |
+| **E14-S** Spoofing through E14 "Removable-media config copy" into Device config (cgm.conf) and USB host ports (udev auto-mount) | E14 Removable-media config copy → Device config (cgm.conf) → USB host ports (udev auto-mount) | Critical | Hand-off | T-149 Critical (SEC-HAZ-072), T-150 Critical (SEC-HAZ-073), T-164 Critical (SEC-HAZ-084) |
+| **E14-T** Tampering through E14 "Removable-media config copy" into Device config (cgm.conf) and USB host ports (udev auto-mount) | E14 Removable-media config copy → Device config (cgm.conf) → USB host ports (udev auto-mount) | Critical | Hand-off | T-151 Critical (SEC-HAZ-074), T-152 Critical (SEC-HAZ-075), T-160 Critical (SEC-HAZ-080), T-161 Critical (SEC-HAZ-081), T-162 Critical (SEC-HAZ-082), T-352 High, T-107 High, T-108 High |
+| **E14-R** Repudiation through E14 "Removable-media config copy" into Device config (cgm.conf) and USB host ports (udev auto-mount) | E14 Removable-media config copy → Device config (cgm.conf) → USB host ports (udev auto-mount) | Medium | — | T-109 Medium, T-110 Medium, T-153 Medium, T-165 Medium |
+| **E14-I** Information disclosure through E14 "Removable-media config copy" into Device config (cgm.conf) and USB host ports (udev auto-mount) | E14 Removable-media config copy → Device config (cgm.conf) → USB host ports (udev auto-mount) | High | — | T-353 High, T-354 High, T-111 High, T-112 High, T-115 High, T-154 High, T-155 High |
+| **E14-D** Denial of service through E14 "Removable-media config copy" into Device config (cgm.conf) and USB host ports (udev auto-mount) | E14 Removable-media config copy → Device config (cgm.conf) → USB host ports (udev auto-mount) | Critical | Hand-off | T-156 Critical (SEC-HAZ-076), T-163 Critical (SEC-HAZ-083), T-166 Critical (SEC-HAZ-085), T-355 High, T-113 High, T-114 High |
+| **E14-E** Elevation of privilege through E14 "Removable-media config copy" into Device config (cgm.conf) and USB host ports (udev auto-mount) | E14 Removable-media config copy → Device config (cgm.conf) → USB host ports (udev auto-mount) | Critical | Hand-off | T-157 Critical (SEC-HAZ-077), T-158 Critical (SEC-HAZ-078), T-159 Critical (SEC-HAZ-079) |
+| **E15-T** Tampering through E15 "Auto-mount + udev rule execution" into Root filesystem / sudoers (/etc/sudoers.d, /root) | E15 Auto-mount + udev rule execution → Root filesystem / sudoers (/etc/sudoers.d, /root) | High | — | T-356 High, T-357 High, T-363 High, T-128 High, T-129 High |
+| **E15-R** Repudiation through E15 "Auto-mount + udev rule execution" into Root filesystem / sudoers (/etc/sudoers.d, /root) | E15 Auto-mount + udev rule execution → Root filesystem / sudoers (/etc/sudoers.d, /root) | Medium | — | T-130 Medium |
+| **E15-I** Information disclosure through E15 "Auto-mount + udev rule execution" into Root filesystem / sudoers (/etc/sudoers.d, /root) | E15 Auto-mount + udev rule execution → Root filesystem / sudoers (/etc/sudoers.d, /root) | High | — | T-358 High, T-359 High, T-360 High, T-131 High, T-132 High, T-135 High |
+| **E15-D** Denial of service through E15 "Auto-mount + udev rule execution" into Root filesystem / sudoers (/etc/sudoers.d, /root) | E15 Auto-mount + udev rule execution → Root filesystem / sudoers (/etc/sudoers.d, /root) | High | — | T-361 High, T-362 High, T-133 High, T-134 High |
+
+### 4.2 Along attack chains
+
+| Scenario | Path | Security risk | Safety | Threats |
+| --- | --- | --- | --- | --- |
+| **C1-S** Spoofing of BLE advertiser (runs as root) after a foothold at Bluetooth stack (BlueZ / bluetoothd, root) | E11 Bluetooth pairing / GATT access → Bluetooth stack (BlueZ / bluetoothd, root) → BLE advertiser (runs as root) | High (M×H: needs a foothold at Bluetooth stack (BlueZ / bluetoothd, root) first (1 step further), so one level below that foothold) | Hand-off | T-54 Critical (SEC-HAZ-035), T-55 Critical (SEC-HAZ-036) |
+| **C1-T** Tampering of BLE advertiser (runs as root) after a foothold at Bluetooth stack (BlueZ / bluetoothd, root) | E11 Bluetooth pairing / GATT access → Bluetooth stack (BlueZ / bluetoothd, root) → BLE advertiser (runs as root) | High (M×H: needs a foothold at Bluetooth stack (BlueZ / bluetoothd, root) first (1 step further), so one level below that foothold) | Hand-off | T-56 Critical (SEC-HAZ-037), T-57 Critical (SEC-HAZ-038), T-65 Critical (SEC-HAZ-040), T-66 Critical (SEC-HAZ-041), T-364 Low |
+| **C1-R** Repudiation of BLE advertiser (runs as root) after a foothold at Bluetooth stack (BlueZ / bluetoothd, root) | E11 Bluetooth pairing / GATT access → Bluetooth stack (BlueZ / bluetoothd, root) → BLE advertiser (runs as root) | Low (M×L: needs a foothold at Bluetooth stack (BlueZ / bluetoothd, root) first (1 step further), so one level below that foothold) | — | T-58 Medium |
+| **C1-I** Information disclosure of BLE advertiser (runs as root) after a foothold at Bluetooth stack (BlueZ / bluetoothd, root) | E11 Bluetooth pairing / GATT access → Bluetooth stack (BlueZ / bluetoothd, root) → BLE advertiser (runs as root) | Medium (M×M: needs a foothold at Bluetooth stack (BlueZ / bluetoothd, root) first (1 step further), so one level below that foothold) | — | T-59 High, T-60 High, T-365 Low |
+| **C1-D** Denial of service of BLE advertiser (runs as root) after a foothold at Bluetooth stack (BlueZ / bluetoothd, root) | E11 Bluetooth pairing / GATT access → Bluetooth stack (BlueZ / bluetoothd, root) → BLE advertiser (runs as root) | High (M×H: needs a foothold at Bluetooth stack (BlueZ / bluetoothd, root) first (1 step further), so one level below that foothold) | Hand-off | T-61 Critical (SEC-HAZ-039), T-67 Critical (SEC-HAZ-042), T-366 Low |
+| **C1-E** Elevation of privilege of BLE advertiser (runs as root) after a foothold at Bluetooth stack (BlueZ / bluetoothd, root) | E11 Bluetooth pairing / GATT access → Bluetooth stack (BlueZ / bluetoothd, root) → BLE advertiser (runs as root) | Medium (M×M: needs a foothold at Bluetooth stack (BlueZ / bluetoothd, root) first (1 step further), so one level below that foothold) | — | T-62 High, T-63 High, T-64 High |
+| **C2-T** Tampering of Glucose telemetry (MQTT glucose/#, retained) after a foothold at MQTT broker (mosquitto) | E6 Forged-reading injection → MQTT broker (mosquitto) → Glucose telemetry (MQTT glucose/#, retained) | High (M×H: needs a foothold at MQTT broker (mosquitto) first (1 step further), so one level below that foothold) | Hand-off | T-116 Medium (SEC-HAZ-063), T-123 Medium (SEC-HAZ-066), T-125 Medium (SEC-HAZ-068), T-256 Low |
+| **C2-R** Repudiation of Glucose telemetry (MQTT glucose/#, retained) after a foothold at MQTT broker (mosquitto) | E6 Forged-reading injection → MQTT broker (mosquitto) → Glucose telemetry (MQTT glucose/#, retained) | Low (M×L: needs a foothold at MQTT broker (mosquitto) first (1 step further), so one level below that foothold) | — | T-117 Low, T-118 Low, T-127 Low |
+| **C2-I** Information disclosure of Glucose telemetry (MQTT glucose/#, retained) after a foothold at MQTT broker (mosquitto) | E6 Forged-reading injection → MQTT broker (mosquitto) → Glucose telemetry (MQTT glucose/#, retained) | Medium (M×M: needs a foothold at MQTT broker (mosquitto) first (1 step further), so one level below that foothold) | — | T-119 Low, T-122 Low, T-257 Low |
+| **C2-D** Denial of service of Glucose telemetry (MQTT glucose/#, retained) after a foothold at MQTT broker (mosquitto) | E6 Forged-reading injection → MQTT broker (mosquitto) → Glucose telemetry (MQTT glucose/#, retained) | High (M×H: needs a foothold at MQTT broker (mosquitto) first (1 step further), so one level below that foothold) | Hand-off | T-120 Medium (SEC-HAZ-064), T-121 Medium (SEC-HAZ-065), T-124 Medium (SEC-HAZ-067), T-126 Medium (SEC-HAZ-069), T-258 Low |
+| **C3-T** Tampering of Bedside display feed after a foothold at Web admin console (Flask) | E1 HTTP attack surface → Web admin console (Flask) → MQTT broker (mosquitto) → Bedside display feed | High (M×H: needs a foothold at Web admin console (Flask) first (2 steps further), so one level below that foothold) | Hand-off | T-272 Medium (SEC-HAZ-163), T-275 Medium (SEC-HAZ-165), T-277 Medium (SEC-HAZ-167), T-246 Low |
+| **C3-I** Information disclosure of Bedside display feed after a foothold at Web admin console (Flask) | E1 HTTP attack surface → Web admin console (Flask) → MQTT broker (mosquitto) → Bedside display feed | Medium (M×M: needs a foothold at Web admin console (Flask) first (2 steps further), so one level below that foothold) | — | T-247 Low, T-273 Low |
+| **C3-D** Denial of service of Bedside display feed after a foothold at Web admin console (Flask) | E1 HTTP attack surface → Web admin console (Flask) → MQTT broker (mosquitto) → Bedside display feed | High (M×H: needs a foothold at Web admin console (Flask) first (2 steps further), so one level below that foothold) | Hand-off | T-274 Medium (SEC-HAZ-164), T-276 Medium (SEC-HAZ-166), T-278 Medium (SEC-HAZ-168), T-248 Low |
+| **C4-T** Tampering of BLE advertisement (RF) after a foothold at Bluetooth stack (BlueZ / bluetoothd, root) | E11 Bluetooth pairing / GATT access → Bluetooth stack (BlueZ / bluetoothd, root) → BLE advertiser (runs as root) → BLE advertisement (RF) | High (M×H: needs a foothold at Bluetooth stack (BlueZ / bluetoothd, root) first (2 steps further), so one level below that foothold) | Hand-off | T-279 Critical (SEC-HAZ-169), T-280 Critical (SEC-HAZ-170), T-285 Critical (SEC-HAZ-173), T-286 Critical (SEC-HAZ-174), T-364 Low |
+| **C4-I** Information disclosure of BLE advertisement (RF) after a foothold at Bluetooth stack (BlueZ / bluetoothd, root) | E11 Bluetooth pairing / GATT access → Bluetooth stack (BlueZ / bluetoothd, root) → BLE advertiser (runs as root) → BLE advertisement (RF) | Medium (M×M: needs a foothold at Bluetooth stack (BlueZ / bluetoothd, root) first (2 steps further), so one level below that foothold) | — | T-281 High, T-282 High, T-365 Low |
+| **C4-D** Denial of service of BLE advertisement (RF) after a foothold at Bluetooth stack (BlueZ / bluetoothd, root) | E11 Bluetooth pairing / GATT access → Bluetooth stack (BlueZ / bluetoothd, root) → BLE advertiser (runs as root) → BLE advertisement (RF) | High (M×H: needs a foothold at Bluetooth stack (BlueZ / bluetoothd, root) first (2 steps further), so one level below that foothold) | Hand-off | T-283 Critical (SEC-HAZ-171), T-284 Critical (SEC-HAZ-172), T-287 Critical (SEC-HAZ-175), T-366 Low |
+| **C5-T** Tampering of Touch input / rendered display after a foothold at Bedside kiosk (Chromium / matchbox on DSI panel) | E3 Bedside interaction → Bedside kiosk (Chromium / matchbox on DSI panel) → Touchscreen HMI (DSI panel + libinput) → Touch input / rendered display | High (M×H: needs a foothold at Bedside kiosk (Chromium / matchbox on DSI panel) first (2 steps further), so one level below that foothold) | Hand-off | T-326 Medium (SEC-HAZ-176), T-329 Medium (SEC-HAZ-178), T-331 Medium (SEC-HAZ-180) |
+| **C5-I** Information disclosure of Touch input / rendered display after a foothold at Bedside kiosk (Chromium / matchbox on DSI panel) | E3 Bedside interaction → Bedside kiosk (Chromium / matchbox on DSI panel) → Touchscreen HMI (DSI panel + libinput) → Touch input / rendered display | Medium (M×M: needs a foothold at Bedside kiosk (Chromium / matchbox on DSI panel) first (2 steps further), so one level below that foothold) | — | T-327 Low |
+| **C5-D** Denial of service of Touch input / rendered display after a foothold at Bedside kiosk (Chromium / matchbox on DSI panel) | E3 Bedside interaction → Bedside kiosk (Chromium / matchbox on DSI panel) → Touchscreen HMI (DSI panel + libinput) → Touch input / rendered display | High (M×H: needs a foothold at Bedside kiosk (Chromium / matchbox on DSI panel) first (2 steps further), so one level below that foothold) | Hand-off | T-328 Medium (SEC-HAZ-177), T-330 Medium (SEC-HAZ-179), T-332 Medium (SEC-HAZ-181) |
+| **C6-T** Tampering of Bedside annunciation after a foothold at Bedside kiosk (Chromium / matchbox on DSI panel) | E3 Bedside interaction → Bedside kiosk (Chromium / matchbox on DSI panel) → Touchscreen HMI (DSI panel + libinput) → Bedside annunciation | High (M×H: needs a foothold at Bedside kiosk (Chromium / matchbox on DSI panel) first (2 steps further), so one level below that foothold) | Hand-off | T-333 Critical (SEC-HAZ-182), T-334 Critical (SEC-HAZ-183), T-340 Critical (SEC-HAZ-186), T-342 Critical (SEC-HAZ-188), T-326 Medium (SEC-HAZ-176), T-329 Medium (SEC-HAZ-178), T-331 Medium (SEC-HAZ-180) |
+| **C6-I** Information disclosure of Bedside annunciation after a foothold at Bedside kiosk (Chromium / matchbox on DSI panel) | E3 Bedside interaction → Bedside kiosk (Chromium / matchbox on DSI panel) → Touchscreen HMI (DSI panel + libinput) → Bedside annunciation | Medium (M×M: needs a foothold at Bedside kiosk (Chromium / matchbox on DSI panel) first (2 steps further), so one level below that foothold) | — | T-335 High, T-336 High, T-337 High, T-327 Low |
+| **C6-D** Denial of service of Bedside annunciation after a foothold at Bedside kiosk (Chromium / matchbox on DSI panel) | E3 Bedside interaction → Bedside kiosk (Chromium / matchbox on DSI panel) → Touchscreen HMI (DSI panel + libinput) → Bedside annunciation | High (M×H: needs a foothold at Bedside kiosk (Chromium / matchbox on DSI panel) first (2 steps further), so one level below that foothold) | Hand-off | T-338 Critical (SEC-HAZ-184), T-339 Critical (SEC-HAZ-185), T-341 Critical (SEC-HAZ-187), T-343 Critical (SEC-HAZ-189), T-328 Medium (SEC-HAZ-177), T-330 Medium (SEC-HAZ-179), T-332 Medium (SEC-HAZ-181) |
+
+### 4.3 Analysed, but on no attack path
+
+These elements were swept with STRIDE like the rest, but no entry point or chain reaches them on the diagram. Their threats stay in the register (section 4.4). If one of them is reachable in practice, draw the flow.
+
+- **Unauthenticated network client** (Entity): T-01 High, T-02 Medium, T-03 Medium
+- **Visitor at the bedside** (Entity): T-146 High, T-147 Medium, T-148 Medium
+- **CGM sensor + BLE gateway** (Entity): T-136 Medium, T-137 Low
+- **Legitimate glucose publish** (Data flow): T-249 Medium, T-252 Medium, T-254 Medium, T-251 Medium, T-253 Medium, T-255 Medium, T-250 Low
+- **Hypo / hyper alarm path** (Asset): T-142 Medium, T-141 Low
+- **User store (cgm.db, SQLite)** (Data store): T-98 Low, T-99 Low, T-102 Low, T-103 Low, T-106 Low, T-104 Low, T-105 Low, T-100 Low, T-101 Low
+- **Patient glucose data / PHI** (Asset): T-140 Low, T-138 Low, T-139 Low
+- **Login query** (Data flow): T-240 Low, T-241 Low, T-242 Low
+- **Device & broker credentials** (Asset): T-143 Low, T-144 Low, T-145 Low
+
+### 4.4 Threat register by element
+
+Every threat the STRIDE-per-element sweep raised, with its rating, mitigations and decision. The scenarios above point here by threat ID.
+
+#### Web admin console (Flask) (Process)
 
 _Login, /admin maintenance token, /admin/export diagnostic download, and /kiosk/unlock. TCP 8080. Surfaces 1-4 and 8._
 
-#### T-09 · [T] Untrusted input reaches Web admin console (Flask) without strict validation — **CRITICAL**
+##### T-09 · [T] Untrusted input reaches Web admin console (Flask) without strict validation — **CRITICAL** · in E1-T, E2-T, E5-T
 
 Exploitability **H** × security impact **H** (security risk taken from CVSS v4.0) · Safety hand-off: **Yes** (SEC-HAZ-003)
 
@@ -257,7 +399,7 @@ Path: Reached through E1, E2, E5
 
 **Risk treatment:** Mitigated by design — residual **LOW** — Control: Parameterised queries and allow-list validation on every console input — Rationale: The lab fix for the login and diagnostic injection flaws. — **no verification evidence referenced**
 
-#### T-08 · [S] Clients cannot verify they are talking to the real Web admin console (Flask) — **CRITICAL**
+##### T-08 · [S] Clients cannot verify they are talking to the real Web admin console (Flask) — **CRITICAL** · in E1-S, E2-S, E5-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-002)
 
@@ -283,7 +425,7 @@ Path: Reached through E1, E2, E5
 - Use mutual TLS or a service mesh identity for internal callers.
 - Protect the name resolution path (DNSSEC, static service discovery, no user-controlled hostnames).
 
-#### T-10 · [T] Integrity of the code and configuration of Web admin console (Flask) — **CRITICAL**
+##### T-10 · [T] Integrity of the code and configuration of Web admin console (Flask) — **CRITICAL** · in E1-T, E2-T, E5-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-004)
 
@@ -309,7 +451,7 @@ Path: Reached through E1, E2, E5
 - Sign build artefacts and verify signatures at deploy time; keep an immutable, reproducible image.
 - Treat configuration as code with review and integrity checks; restrict who can deploy.
 
-#### T-16 · [T] Updates to Web admin console (Flask) are installed without cryptographic authentication — **CRITICAL**
+##### T-16 · [T] Updates to Web admin console (Flask) are installed without cryptographic authentication — **CRITICAL** · in E1-T, E2-T, E5-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-006)
 
@@ -335,7 +477,7 @@ Path: Reached through E1, E2, E5
 - Sign the version number and metadata along with the image, so an old vulnerable release cannot be presented as new.
 - Require an authenticated, authorised user or server before an update is offered at all.
 
-#### T-17 · [T] Third-party software in Web admin console (Flask) is not traced to an SBOM — **CRITICAL**
+##### T-17 · [T] Third-party software in Web admin console (Flask) is not traced to an SBOM — **CRITICAL** · in E1-T, E2-T, E5-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-007)
 
@@ -361,7 +503,7 @@ Path: Reached through E1, E2, E5
 - Record each component's level of support and end-of-support date alongside it.
 - Monitor the SBOM against vulnerability sources, including the CISA Known Exploited Vulnerabilities catalogue.
 
-#### T-19 · [T] Clinical data at Web admin console (Flask) can be altered or substituted — **CRITICAL**
+##### T-19 · [T] Clinical data at Web admin console (Flask) can be altered or substituted — **CRITICAL** · in E1-T, E2-T, E5-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-008)
 
@@ -387,7 +529,7 @@ Path: Reached through E1, E2, E5
 - Sign results at the source; verify signatures before a result is used clinically.
 - Detect and flag stale data rather than displaying a last-known value as current.
 
-#### T-14 · [D] Web admin console (Flask) has no protection against resource exhaustion — **CRITICAL**
+##### T-14 · [D] Web admin console (Flask) has no protection against resource exhaustion — **CRITICAL** · in E1-D, E2-D, E5-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-005)
 
@@ -413,7 +555,7 @@ Path: Reached through E1, E2, E5
 - Bound request sizes, page sizes, recursion and query cost.
 - Fail fast with circuit breakers and shed load rather than queueing indefinitely.
 
-#### T-20 · [D] Clinical data from Web admin console (Flask) may be unavailable when a decision has to be made — **CRITICAL**
+##### T-20 · [D] Clinical data from Web admin console (Flask) may be unavailable when a decision has to be made — **CRITICAL** · in E1-D, E2-D, E5-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-009)
 
@@ -439,7 +581,7 @@ Path: Reached through E1, E2, E5
 - Keep an independent, offline-capable copy of data needed for urgent care.
 - Cache the most recent values locally with an explicit staleness indicator.
 
-#### T-12 · [I] Weak authorisation over sensitive data in Web admin console (Flask) — **HIGH**
+##### T-12 · [I] Weak authorisation over sensitive data in Web admin console (Flask) — **HIGH** · in E1-I, E2-I, E5-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -460,7 +602,7 @@ Path: Reached through E1, E2, E5
 - Check object-level ownership, not just that the caller is logged in.
 - Cover the negative cases in tests: another tenant's id, a guessed id, a removed role.
 
-#### T-13 · [I] Leakage through errors, responses and telemetry from Web admin console (Flask) — **HIGH**
+##### T-13 · [I] Leakage through errors, responses and telemetry from Web admin console (Flask) — **HIGH** · in E1-I, E2-I, E5-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -481,7 +623,7 @@ Path: Reached through E1, E2, E5
 - Disable debug endpoints and directory listings in production.
 - Return only the fields the caller needs; do not filter sensitive fields in the client.
 
-#### T-18 · [I] A secret held by Web admin console (Flask) is the same on every device — **HIGH**
+##### T-18 · [I] A secret held by Web admin console (Flask) is the same on every device — **HIGH** · in E1-I, E2-I, E5-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -502,7 +644,7 @@ Path: Reached through E1, E2, E5
 - Remove hardcoded and default passwords; force a change at commissioning where a password has to exist.
 - Use public-key schemes so that nothing extracted from one device authenticates as another.
 
-#### T-15 · [E] Coarse authorisation in Web admin console (Flask) — **HIGH**
+##### T-15 · [E] Coarse authorisation in Web admin console (Flask) — **HIGH** · in E1-E, E2-E, E5-E
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -523,7 +665,7 @@ Path: Reached through E1, E2, E5
 - Deny by default so a new route is unreachable until it is explicitly authorised.
 - Test horizontal (another user's object) and vertical (an admin function) escalation explicitly.
 
-#### T-11 · [R] Web admin console (Flask) keeps no security audit trail — **MEDIUM**
+##### T-11 · [R] Web admin console (Flask) keeps no security audit trail — **MEDIUM** · in E1-R, E2-R, E5-R
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -544,11 +686,11 @@ Path: Reached through E1, E2, E5
 - Record who, what, when, from where, and the outcome - and never the secret or the sensitive payload itself.
 - Forward logs off the host to storage the process cannot rewrite.
 
-### MQTT broker (mosquitto) (Process)
+#### MQTT broker (mosquitto) (Process)
 
 _Telemetry backbone. glucose/# carries readings + alarm state; cgm/service/# holds a retained capture flag. TCP 1883. Surface 6._
 
-#### T-49 · [T] Alarm conditions or thresholds at MQTT broker (mosquitto) can be tampered with — **HIGH**
+##### T-49 · [T] Alarm conditions or thresholds at MQTT broker (mosquitto) can be tampered with — **HIGH** · in E6-T
 
 Exploitability **H** × security impact **H** (security risk taken from CVSS v4.0) · Safety hand-off: **Yes** (SEC-HAZ-031)
 
@@ -579,7 +721,7 @@ Path: Reached through E6
 
 **Risk treatment:** Mitigated by design — residual **MEDIUM** — Control: Broker ACLs and a TLS client certificate per sensor, so only the paired sensor can publish to glucose/# — Rationale: The lab fix. A forged reading now needs the sensor's private key rather than a shared password. — Evidence: Lab retest: forged publish to glucose/# rejected
 
-#### T-33 · [S] Clients cannot verify they are talking to the real MQTT broker (mosquitto) — **CRITICAL**
+##### T-33 · [S] Clients cannot verify they are talking to the real MQTT broker (mosquitto) — **CRITICAL** · in E6-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-020)
 
@@ -605,7 +747,7 @@ Path: Reached through E6
 - Use mutual TLS or a service mesh identity for internal callers.
 - Protect the name resolution path (DNSSEC, static service discovery, no user-controlled hostnames).
 
-#### T-34 · [T] Untrusted input reaches MQTT broker (mosquitto) without strict validation — **CRITICAL**
+##### T-34 · [T] Untrusted input reaches MQTT broker (mosquitto) without strict validation — **CRITICAL** · in E6-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-021)
 
@@ -631,7 +773,7 @@ Path: Reached through E6
 - Use parameterised queries and safe APIs instead of building strings for SQL, shell or templates.
 - Encode output for the context it lands in, and re-validate on the server even if the client already did.
 
-#### T-35 · [T] Integrity of the code and configuration of MQTT broker (mosquitto) — **CRITICAL**
+##### T-35 · [T] Integrity of the code and configuration of MQTT broker (mosquitto) — **CRITICAL** · in E6-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-022)
 
@@ -657,7 +799,7 @@ Path: Reached through E6
 - Sign build artefacts and verify signatures at deploy time; keep an immutable, reproducible image.
 - Treat configuration as code with review and integrity checks; restrict who can deploy.
 
-#### T-41 · [T] Updates to MQTT broker (mosquitto) are installed without cryptographic authentication — **CRITICAL**
+##### T-41 · [T] Updates to MQTT broker (mosquitto) are installed without cryptographic authentication — **CRITICAL** · in E6-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-025)
 
@@ -683,7 +825,7 @@ Path: Reached through E6
 - Sign the version number and metadata along with the image, so an old vulnerable release cannot be presented as new.
 - Require an authenticated, authorised user or server before an update is offered at all.
 
-#### T-42 · [T] Third-party software in MQTT broker (mosquitto) is not traced to an SBOM — **CRITICAL**
+##### T-42 · [T] Third-party software in MQTT broker (mosquitto) is not traced to an SBOM — **CRITICAL** · in E6-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-026)
 
@@ -709,7 +851,7 @@ Path: Reached through E6
 - Record each component's level of support and end-of-support date alongside it.
 - Monitor the SBOM against vulnerability sources, including the CISA Known Exploited Vulnerabilities catalogue.
 
-#### T-45 · [T] Therapy parameters handled by MQTT broker (mosquitto) can be altered without detection — **CRITICAL**
+##### T-45 · [T] Therapy parameters handled by MQTT broker (mosquitto) can be altered without detection — **CRITICAL** · in E6-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-028)
 
@@ -735,7 +877,7 @@ Path: Reached through E6
 - Range-check every parameter against clinically safe limits at the device, independently of whatever sent it.
 - Cross-check the value actually being delivered against the value that was prescribed, and alarm on divergence.
 
-#### T-52 · [T] Clinical data at MQTT broker (mosquitto) can be altered or substituted — **CRITICAL**
+##### T-52 · [T] Clinical data at MQTT broker (mosquitto) can be altered or substituted — **CRITICAL** · in E6-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-033)
 
@@ -761,7 +903,7 @@ Path: Reached through E6
 - Sign results at the source; verify signatures before a result is used clinically.
 - Detect and flag stale data rather than displaying a last-known value as current.
 
-#### T-39 · [D] MQTT broker (mosquitto) has no protection against resource exhaustion — **CRITICAL**
+##### T-39 · [D] MQTT broker (mosquitto) has no protection against resource exhaustion — **CRITICAL** · in E6-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-023)
 
@@ -787,7 +929,7 @@ Path: Reached through E6
 - Bound request sizes, page sizes, recursion and query cost.
 - Fail fast with circuit breakers and shed load rather than queueing indefinitely.
 
-#### T-47 · [D] Loss of MQTT broker (mosquitto) removes control of therapy — **CRITICAL**
+##### T-47 · [D] Loss of MQTT broker (mosquitto) removes control of therapy — **CRITICAL** · in E6-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-030)
 
@@ -814,7 +956,7 @@ Path: Reached through E6
 - Rate limit and prioritise control traffic ahead of telemetry, logging and updates.
 - Alarm on loss of control communication rather than failing silently.
 
-#### T-50 · [D] Alarm delivery through MQTT broker (mosquitto) can be blocked, delayed or flooded — **CRITICAL**
+##### T-50 · [D] Alarm delivery through MQTT broker (mosquitto) can be blocked, delayed or flooded — **CRITICAL** · in E6-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-032)
 
@@ -841,7 +983,7 @@ Path: Reached through E6
 - Fail loud: if the alarm path cannot be confirmed available, raise a local technical alarm.
 - Keep an independent local annunciation that does not depend on the network at all.
 
-#### T-53 · [D] Clinical data from MQTT broker (mosquitto) may be unavailable when a decision has to be made — **CRITICAL**
+##### T-53 · [D] Clinical data from MQTT broker (mosquitto) may be unavailable when a decision has to be made — **CRITICAL** · in E6-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-034)
 
@@ -867,7 +1009,7 @@ Path: Reached through E6
 - Keep an independent, offline-capable copy of data needed for urgent care.
 - Cache the most recent values locally with an explicit staleness indicator.
 
-#### T-40 · [E] Coarse authorisation in MQTT broker (mosquitto) — **CRITICAL**
+##### T-40 · [E] Coarse authorisation in MQTT broker (mosquitto) — **CRITICAL** · in E6-E
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-024)
 
@@ -893,7 +1035,7 @@ Path: Reached through E6
 - Deny by default so a new route is unreachable until it is explicitly authorised.
 - Test horizontal (another user's object) and vertical (an admin function) escalation explicitly.
 
-#### T-43 · [E] MQTT broker (mosquitto) runs software that no longer receives security fixes — **CRITICAL**
+##### T-43 · [E] MQTT broker (mosquitto) runs software that no longer receives security fixes — **CRITICAL** · in E6-E
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-027)
 
@@ -919,7 +1061,7 @@ Path: Reached through E6
 - Keep the design modular enough that a third-party component can be swapped.
 - Until then, reduce what can reach it, and tell users what they need to know to manage the risk.
 
-#### T-46 · [E] Therapy control functions in MQTT broker (mosquitto) are reachable without a clinical authorisation decision — **CRITICAL**
+##### T-46 · [E] Therapy control functions in MQTT broker (mosquitto) are reachable without a clinical authorisation decision — **CRITICAL** · in E6-E
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-029)
 
@@ -945,7 +1087,7 @@ Path: Reached through E6
 - Require step-up authentication or a second person for high-consequence changes.
 - Log every therapy-control call with the authenticated identity and the resulting parameter change.
 
-#### T-37 · [I] Weak authorisation over sensitive data in MQTT broker (mosquitto) — **HIGH**
+##### T-37 · [I] Weak authorisation over sensitive data in MQTT broker (mosquitto) — **HIGH** · in E6-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -966,7 +1108,7 @@ Path: Reached through E6
 - Check object-level ownership, not just that the caller is logged in.
 - Cover the negative cases in tests: another tenant's id, a guessed id, a removed role.
 
-#### T-38 · [I] Leakage through errors, responses and telemetry from MQTT broker (mosquitto) — **HIGH**
+##### T-38 · [I] Leakage through errors, responses and telemetry from MQTT broker (mosquitto) — **HIGH** · in E6-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -987,7 +1129,7 @@ Path: Reached through E6
 - Disable debug endpoints and directory listings in production.
 - Return only the fields the caller needs; do not filter sensitive fields in the client.
 
-#### T-44 · [I] A secret held by MQTT broker (mosquitto) is the same on every device — **HIGH**
+##### T-44 · [I] A secret held by MQTT broker (mosquitto) is the same on every device — **HIGH** · in E6-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -1008,7 +1150,7 @@ Path: Reached through E6
 - Remove hardcoded and default passwords; force a change at commissioning where a password has to exist.
 - Use public-key schemes so that nothing extracted from one device authenticates as another.
 
-#### T-36 · [R] MQTT broker (mosquitto) keeps no security audit trail — **MEDIUM**
+##### T-36 · [R] MQTT broker (mosquitto) keeps no security audit trail — **MEDIUM** · in E6-R
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -1029,7 +1171,7 @@ Path: Reached through E6
 - Record who, what, when, from where, and the outcome - and never the secret or the sensitive payload itself.
 - Forward logs off the host to storage the process cannot rewrite.
 
-#### T-48 · [R] Therapy changes at MQTT broker (mosquitto) cannot be reconstructed afterwards — **MEDIUM**
+##### T-48 · [R] Therapy changes at MQTT broker (mosquitto) cannot be reconstructed afterwards — **MEDIUM** · in E6-R
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -1052,7 +1194,7 @@ Path: Reached through E6
 - Retain it for the period your vigilance and post-market surveillance obligations require.
 - Make sure the device keeps this record locally even when disconnected.
 
-#### T-51 · [R] Alarm history at MQTT broker (mosquitto) is not reliable evidence — **MEDIUM**
+##### T-51 · [R] Alarm history at MQTT broker (mosquitto) is not reliable evidence — **MEDIUM** · in E6-R
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -1075,11 +1217,11 @@ Path: Reached through E6
 - Store alarm history where the clinical or service user cannot edit it, and synchronise clocks.
 - Review silenced and repeatedly-acknowledged alarms as a safety signal.
 
-### HL7 MLLP listener (Process)
+#### HL7 MLLP listener (Process)
 
 _Answers a well-formed QRY^Q01 for a known MRN with an ORU^R01 (PHI). Serial in MSH-3; flag in NTE. TCP 2575. Surface 5._
 
-#### T-21 · [S] HL7 MLLP listener accepts unauthenticated callers — **CRITICAL**
+##### T-21 · [S] HL7 MLLP listener accepts unauthenticated callers — **CRITICAL** · in E4-S, E7-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-010)
 
@@ -1105,7 +1247,7 @@ Path: Reached through E4, E7
 - Use mutual TLS or signed service tokens between internal components.
 - Do not rely on network position alone as proof of identity.
 
-#### T-22 · [S] Clients cannot verify they are talking to the real HL7 MLLP listener — **CRITICAL**
+##### T-22 · [S] Clients cannot verify they are talking to the real HL7 MLLP listener — **CRITICAL** · in E4-S, E7-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-011)
 
@@ -1131,7 +1273,7 @@ Path: Reached through E4, E7
 - Use mutual TLS or a service mesh identity for internal callers.
 - Protect the name resolution path (DNSSEC, static service discovery, no user-controlled hostnames).
 
-#### T-369 · [S] Unauthenticated inbound flow "HL7 v2 query / result (MLLP)" — **CRITICAL**
+##### T-369 · [S] Unauthenticated inbound flow "HL7 v2 query / result (MLLP)" — **CRITICAL** · in E4-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-018)
 
@@ -1159,7 +1301,7 @@ Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 - Reject requests whose identity cannot be verified rather than defaulting to a shared identity.
 - Do not treat "it came from inside the network" as authentication.
 
-#### T-371 · [S] Unauthenticated inbound flow "Rogue HL7 query" — **CRITICAL**
+##### T-371 · [S] Unauthenticated inbound flow "Rogue HL7 query" — **CRITICAL** · in E7-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-019)
 
@@ -1187,7 +1329,7 @@ Path: Crosses TB-1, TB-2 via E7 (DF-13, external attack surface)
 - Reject requests whose identity cannot be verified rather than defaulting to a shared identity.
 - Do not treat "it came from inside the network" as authentication.
 
-#### T-23 · [T] Untrusted input reaches HL7 MLLP listener without strict validation — **CRITICAL**
+##### T-23 · [T] Untrusted input reaches HL7 MLLP listener without strict validation — **CRITICAL** · in E4-T, E7-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-012)
 
@@ -1213,7 +1355,7 @@ Path: Reached through E4, E7
 - Use parameterised queries and safe APIs instead of building strings for SQL, shell or templates.
 - Encode output for the context it lands in, and re-validate on the server even if the client already did.
 
-#### T-24 · [T] Integrity of the code and configuration of HL7 MLLP listener — **CRITICAL**
+##### T-24 · [T] Integrity of the code and configuration of HL7 MLLP listener — **CRITICAL** · in E4-T, E7-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-013)
 
@@ -1239,7 +1381,7 @@ Path: Reached through E4, E7
 - Sign build artefacts and verify signatures at deploy time; keep an immutable, reproducible image.
 - Treat configuration as code with review and integrity checks; restrict who can deploy.
 
-#### T-30 · [T] Updates to HL7 MLLP listener are installed without cryptographic authentication — **CRITICAL**
+##### T-30 · [T] Updates to HL7 MLLP listener are installed without cryptographic authentication — **CRITICAL** · in E4-T, E7-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-015)
 
@@ -1265,7 +1407,7 @@ Path: Reached through E4, E7
 - Sign the version number and metadata along with the image, so an old vulnerable release cannot be presented as new.
 - Require an authenticated, authorised user or server before an update is offered at all.
 
-#### T-31 · [T] Clinical data at HL7 MLLP listener can be altered or substituted — **CRITICAL**
+##### T-31 · [T] Clinical data at HL7 MLLP listener can be altered or substituted — **CRITICAL** · in E4-T, E7-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-016)
 
@@ -1291,7 +1433,7 @@ Path: Reached through E4, E7
 - Sign results at the source; verify signatures before a result is used clinically.
 - Detect and flag stale data rather than displaying a last-known value as current.
 
-#### T-28 · [D] HL7 MLLP listener has no protection against resource exhaustion — **CRITICAL**
+##### T-28 · [D] HL7 MLLP listener has no protection against resource exhaustion — **CRITICAL** · in E4-D, E7-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-014)
 
@@ -1317,7 +1459,7 @@ Path: Reached through E4, E7
 - Bound request sizes, page sizes, recursion and query cost.
 - Fail fast with circuit breakers and shed load rather than queueing indefinitely.
 
-#### T-32 · [D] Clinical data from HL7 MLLP listener may be unavailable when a decision has to be made — **CRITICAL**
+##### T-32 · [D] Clinical data from HL7 MLLP listener may be unavailable when a decision has to be made — **CRITICAL** · in E4-D, E7-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-017)
 
@@ -1343,7 +1485,7 @@ Path: Reached through E4, E7
 - Keep an independent, offline-capable copy of data needed for urgent care.
 - Cache the most recent values locally with an explicit staleness indicator.
 
-#### T-26 · [I] Weak authorisation over sensitive data in HL7 MLLP listener — **HIGH**
+##### T-26 · [I] Weak authorisation over sensitive data in HL7 MLLP listener — **HIGH** · in E4-I, E7-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -1364,7 +1506,7 @@ Path: Reached through E4, E7
 - Check object-level ownership, not just that the caller is logged in.
 - Cover the negative cases in tests: another tenant's id, a guessed id, a removed role.
 
-#### T-27 · [I] Leakage through errors, responses and telemetry from HL7 MLLP listener — **HIGH**
+##### T-27 · [I] Leakage through errors, responses and telemetry from HL7 MLLP listener — **HIGH** · in E4-I, E7-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -1385,7 +1527,7 @@ Path: Reached through E4, E7
 - Disable debug endpoints and directory listings in production.
 - Return only the fields the caller needs; do not filter sensitive fields in the client.
 
-#### T-29 · [E] No effective authorisation model in HL7 MLLP listener — **HIGH**
+##### T-29 · [E] No effective authorisation model in HL7 MLLP listener — **HIGH** · in E4-E, E7-E
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -1406,7 +1548,7 @@ Path: Reached through E4, E7
 - Separate administrative endpoints and require step-up authentication for them.
 - Log every authorisation denial - a burst of denials is an attack in progress.
 
-#### T-370 · [E] Privilege crosses a trust boundary into HL7 MLLP listener — **HIGH**
+##### T-370 · [E] Privilege crosses a trust boundary into HL7 MLLP listener — **HIGH** · in E4-E
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -1429,7 +1571,7 @@ Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 - Grant the calling identity the narrowest set of operations that flow actually needs.
 - Treat everything arriving from across the boundary as untrusted input as well.
 
-#### T-372 · [E] Privilege crosses a trust boundary into HL7 MLLP listener — **HIGH**
+##### T-372 · [E] Privilege crosses a trust boundary into HL7 MLLP listener — **HIGH** · in E7-E
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -1452,7 +1594,7 @@ Path: Crosses TB-1, TB-2 via E7 (DF-13, external attack surface)
 - Grant the calling identity the narrowest set of operations that flow actually needs.
 - Treat everything arriving from across the boundary as untrusted input as well.
 
-#### T-25 · [R] HL7 MLLP listener keeps no security audit trail — **MEDIUM**
+##### T-25 · [R] HL7 MLLP listener keeps no security audit trail — **MEDIUM** · in E4-R, E7-R
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -1473,11 +1615,11 @@ Path: Reached through E4, E7
 - Record who, what, when, from where, and the outcome - and never the secret or the sensitive payload itself.
 - Forward logs off the host to storage the process cannot rewrite.
 
-### BLE advertiser (runs as root) (Process)
+#### BLE advertiser (runs as root) (Process)
 
 _Non-connectable LE broadcast, company id 0xFFFF, carrying XOR-obfuscated manufacturer data. Surface 7._
 
-#### T-54 · [S] BLE advertiser (runs as root) accepts unauthenticated callers — **CRITICAL**
+##### T-54 · [S] BLE advertiser (runs as root) accepts unauthenticated callers — **CRITICAL** · in C1-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-035)
 
@@ -1501,7 +1643,7 @@ _Authenticity, which includes integrity · Authentication_
 - Use mutual TLS or signed service tokens between internal components.
 - Do not rely on network position alone as proof of identity.
 
-#### T-55 · [S] Clients cannot verify they are talking to the real BLE advertiser (runs as root) — **CRITICAL**
+##### T-55 · [S] Clients cannot verify they are talking to the real BLE advertiser (runs as root) — **CRITICAL** · in C1-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-036)
 
@@ -1525,7 +1667,7 @@ _Authenticity, which includes integrity · Authentication_
 - Use mutual TLS or a service mesh identity for internal callers.
 - Protect the name resolution path (DNSSEC, static service discovery, no user-controlled hostnames).
 
-#### T-56 · [T] Untrusted input reaches BLE advertiser (runs as root) without strict validation — **CRITICAL**
+##### T-56 · [T] Untrusted input reaches BLE advertiser (runs as root) without strict validation — **CRITICAL** · in C1-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-037)
 
@@ -1549,7 +1691,7 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 - Use parameterised queries and safe APIs instead of building strings for SQL, shell or templates.
 - Encode output for the context it lands in, and re-validate on the server even if the client already did.
 
-#### T-57 · [T] Integrity of the code and configuration of BLE advertiser (runs as root) — **CRITICAL**
+##### T-57 · [T] Integrity of the code and configuration of BLE advertiser (runs as root) — **CRITICAL** · in C1-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-038)
 
@@ -1573,7 +1715,7 @@ _Authenticity, which includes integrity · Code, data and execution integrity ·
 - Sign build artefacts and verify signatures at deploy time; keep an immutable, reproducible image.
 - Treat configuration as code with review and integrity checks; restrict who can deploy.
 
-#### T-65 · [T] Updates to BLE advertiser (runs as root) are installed without cryptographic authentication — **CRITICAL**
+##### T-65 · [T] Updates to BLE advertiser (runs as root) are installed without cryptographic authentication — **CRITICAL** · in C1-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-040)
 
@@ -1597,7 +1739,7 @@ _Secure and timely updatability and patchability · Firmware and software update
 - Sign the version number and metadata along with the image, so an old vulnerable release cannot be presented as new.
 - Require an authenticated, authorised user or server before an update is offered at all.
 
-#### T-66 · [T] Clinical data at BLE advertiser (runs as root) can be altered or substituted — **CRITICAL**
+##### T-66 · [T] Clinical data at BLE advertiser (runs as root) can be altered or substituted — **CRITICAL** · in C1-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-041)
 
@@ -1621,7 +1763,7 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 - Sign results at the source; verify signatures before a result is used clinically.
 - Detect and flag stale data rather than displaying a last-known value as current.
 
-#### T-61 · [D] BLE advertiser (runs as root) has no protection against resource exhaustion — **CRITICAL**
+##### T-61 · [D] BLE advertiser (runs as root) has no protection against resource exhaustion — **CRITICAL** · in C1-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-039)
 
@@ -1645,7 +1787,7 @@ _Availability · Resiliency and recovery_
 - Bound request sizes, page sizes, recursion and query cost.
 - Fail fast with circuit breakers and shed load rather than queueing indefinitely.
 
-#### T-67 · [D] Clinical data from BLE advertiser (runs as root) may be unavailable when a decision has to be made — **CRITICAL**
+##### T-67 · [D] Clinical data from BLE advertiser (runs as root) may be unavailable when a decision has to be made — **CRITICAL** · in C1-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-042)
 
@@ -1669,7 +1811,7 @@ _Availability · Resiliency and recovery_
 - Keep an independent, offline-capable copy of data needed for urgent care.
 - Cache the most recent values locally with an explicit staleness indicator.
 
-#### T-59 · [I] Weak authorisation over sensitive data in BLE advertiser (runs as root) — **HIGH**
+##### T-59 · [I] Weak authorisation over sensitive data in BLE advertiser (runs as root) — **HIGH** · in C1-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -1688,7 +1830,7 @@ _Authorization · Authorization_
 - Check object-level ownership, not just that the caller is logged in.
 - Cover the negative cases in tests: another tenant's id, a guessed id, a removed role.
 
-#### T-60 · [I] Leakage through errors, responses and telemetry from BLE advertiser (runs as root) — **HIGH**
+##### T-60 · [I] Leakage through errors, responses and telemetry from BLE advertiser (runs as root) — **HIGH** · in C1-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -1707,7 +1849,7 @@ _Confidentiality · Confidentiality · Lifecycle: Deployment_
 - Disable debug endpoints and directory listings in production.
 - Return only the fields the caller needs; do not filter sensitive fields in the client.
 
-#### T-62 · [E] BLE advertiser (runs as root) runs with administrative privilege — **HIGH**
+##### T-62 · [E] BLE advertiser (runs as root) runs with administrative privilege — **HIGH** · in C1-E
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -1726,7 +1868,7 @@ _Authorization · Authorization_
 - Drop capabilities, use a read-only filesystem, and isolate with containers or sandboxing.
 - Separate administrative functions into their own component with its own identity.
 
-#### T-63 · [E] No effective authorisation model in BLE advertiser (runs as root) — **HIGH**
+##### T-63 · [E] No effective authorisation model in BLE advertiser (runs as root) — **HIGH** · in C1-E
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -1745,7 +1887,7 @@ _Authorization · Authorization_
 - Separate administrative endpoints and require step-up authentication for them.
 - Log every authorisation denial - a burst of denials is an attack in progress.
 
-#### T-64 · [E] Injection into a privileged process — **HIGH**
+##### T-64 · [E] Injection into a privileged process — **HIGH** · in C1-E
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -1764,7 +1906,7 @@ _Authorization · Code, data and execution integrity_
 - Isolate the parsing or execution of untrusted content in a sandboxed, unprivileged worker.
 - Add detection for anomalous child processes and outbound connections from this component.
 
-#### T-58 · [R] BLE advertiser (runs as root) keeps no security audit trail — **MEDIUM**
+##### T-58 · [R] BLE advertiser (runs as root) keeps no security audit trail — **MEDIUM** · in C1-R
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -1783,11 +1925,11 @@ _Authenticity, which includes integrity · Event detection and logging_
 - Record who, what, when, from where, and the outcome - and never the secret or the sensitive payload itself.
 - Forward logs off the host to storage the process cannot rewrite.
 
-### Bedside kiosk (Chromium / matchbox on DSI panel) (Process)
+#### Bedside kiosk (Chromium / matchbox on DSI panel) (Process)
 
 _Full-screen bedside display of glucose + alarms; unlock via POST /kiosk/unlock. Owns tty1. Surface 8._
 
-#### T-68 · [S] Bedside kiosk (Chromium / matchbox on DSI panel) accepts unauthenticated callers — **CRITICAL**
+##### T-68 · [S] Bedside kiosk (Chromium / matchbox on DSI panel) accepts unauthenticated callers — **CRITICAL** · in E3-S, E13-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-043)
 
@@ -1813,7 +1955,7 @@ Path: Reached through E3, E13
 - Use mutual TLS or signed service tokens between internal components.
 - Do not rely on network position alone as proof of identity.
 
-#### T-69 · [S] Clients cannot verify they are talking to the real Bedside kiosk (Chromium / matchbox on DSI panel) — **CRITICAL**
+##### T-69 · [S] Clients cannot verify they are talking to the real Bedside kiosk (Chromium / matchbox on DSI panel) — **CRITICAL** · in E3-S, E13-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-044)
 
@@ -1839,7 +1981,7 @@ Path: Reached through E3, E13
 - Use mutual TLS or a service mesh identity for internal callers.
 - Protect the name resolution path (DNSSEC, static service discovery, no user-controlled hostnames).
 
-#### T-82 · [S] Alarms carried by Bedside kiosk (Chromium / matchbox on DSI panel) cannot be shown to be genuine — **CRITICAL**
+##### T-82 · [S] Alarms carried by Bedside kiosk (Chromium / matchbox on DSI panel) cannot be shown to be genuine — **CRITICAL** · in E3-S, E13-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-054)
 
@@ -1865,7 +2007,7 @@ Path: Reached through E3, E13
 - Include device identity, patient context and a timestamp inside the signed alarm payload.
 - Reconcile remote alarm state against the device periodically instead of trusting the last message received.
 
-#### T-367 · [S] Unauthenticated inbound flow "Bedside interaction" — **CRITICAL**
+##### T-367 · [S] Unauthenticated inbound flow "Bedside interaction" — **CRITICAL** · in E3-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-058)
 
@@ -1893,7 +2035,7 @@ Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 - Reject requests whose identity cannot be verified rather than defaulting to a shared identity.
 - Do not treat "it came from inside the network" as authentication.
 
-#### T-382 · [S] Unauthenticated inbound flow "Touch input / rendered display" — **CRITICAL**
+##### T-382 · [S] Unauthenticated inbound flow "Touch input / rendered display" — **CRITICAL** · in E3-S, E13-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-060)
 
@@ -1921,7 +2063,7 @@ Path: Travels on DF-19
 - Reject requests whose identity cannot be verified rather than defaulting to a shared identity.
 - Do not treat "it came from inside the network" as authentication.
 
-#### T-383 · [S] Unauthenticated inbound flow "Paired HID input" — **CRITICAL**
+##### T-383 · [S] Unauthenticated inbound flow "Paired HID input" — **CRITICAL** · in E13-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-061)
 
@@ -1949,7 +2091,7 @@ Path: Travels on E13 (DF-21, internal attack surface)
 - Reject requests whose identity cannot be verified rather than defaulting to a shared identity.
 - Do not treat "it came from inside the network" as authentication.
 
-#### T-70 · [T] Untrusted input reaches Bedside kiosk (Chromium / matchbox on DSI panel) without strict validation — **CRITICAL**
+##### T-70 · [T] Untrusted input reaches Bedside kiosk (Chromium / matchbox on DSI panel) without strict validation — **CRITICAL** · in E3-T, E13-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-045)
 
@@ -1975,7 +2117,7 @@ Path: Reached through E3, E13
 - Use parameterised queries and safe APIs instead of building strings for SQL, shell or templates.
 - Encode output for the context it lands in, and re-validate on the server even if the client already did.
 
-#### T-71 · [T] Integrity of the code and configuration of Bedside kiosk (Chromium / matchbox on DSI panel) — **CRITICAL**
+##### T-71 · [T] Integrity of the code and configuration of Bedside kiosk (Chromium / matchbox on DSI panel) — **CRITICAL** · in E3-T, E13-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-046)
 
@@ -2001,7 +2143,7 @@ Path: Reached through E3, E13
 - Sign build artefacts and verify signatures at deploy time; keep an immutable, reproducible image.
 - Treat configuration as code with review and integrity checks; restrict who can deploy.
 
-#### T-77 · [T] Updates to Bedside kiosk (Chromium / matchbox on DSI panel) are installed without cryptographic authentication — **CRITICAL**
+##### T-77 · [T] Updates to Bedside kiosk (Chromium / matchbox on DSI panel) are installed without cryptographic authentication — **CRITICAL** · in E3-T, E13-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-049)
 
@@ -2027,7 +2169,7 @@ Path: Reached through E3, E13
 - Sign the version number and metadata along with the image, so an old vulnerable release cannot be presented as new.
 - Require an authenticated, authorised user or server before an update is offered at all.
 
-#### T-78 · [T] Third-party software in Bedside kiosk (Chromium / matchbox on DSI panel) is not traced to an SBOM — **CRITICAL**
+##### T-78 · [T] Third-party software in Bedside kiosk (Chromium / matchbox on DSI panel) is not traced to an SBOM — **CRITICAL** · in E3-T, E13-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-050)
 
@@ -2053,7 +2195,7 @@ Path: Reached through E3, E13
 - Record each component's level of support and end-of-support date alongside it.
 - Monitor the SBOM against vulnerability sources, including the CISA Known Exploited Vulnerabilities catalogue.
 
-#### T-80 · [T] Alarm conditions or thresholds at Bedside kiosk (Chromium / matchbox on DSI panel) can be tampered with — **CRITICAL**
+##### T-80 · [T] Alarm conditions or thresholds at Bedside kiosk (Chromium / matchbox on DSI panel) can be tampered with — **CRITICAL** · in E3-T, E13-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-052)
 
@@ -2080,7 +2222,7 @@ Path: Reached through E3, E13
 - Restrict who can change alarm limits, and record every change with the identity that made it.
 - Annunciate locally at the device as well as remotely, so tampering with one path does not silence both.
 
-#### T-84 · [T] Clinical data at Bedside kiosk (Chromium / matchbox on DSI panel) can be altered or substituted — **CRITICAL**
+##### T-84 · [T] Clinical data at Bedside kiosk (Chromium / matchbox on DSI panel) can be altered or substituted — **CRITICAL** · in E3-T, E13-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-055)
 
@@ -2106,7 +2248,7 @@ Path: Reached through E3, E13
 - Sign results at the source; verify signatures before a result is used clinically.
 - Detect and flag stale data rather than displaying a last-known value as current.
 
-#### T-75 · [D] Bedside kiosk (Chromium / matchbox on DSI panel) has no protection against resource exhaustion — **CRITICAL**
+##### T-75 · [D] Bedside kiosk (Chromium / matchbox on DSI panel) has no protection against resource exhaustion — **CRITICAL** · in E3-D, E13-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-047)
 
@@ -2132,7 +2274,7 @@ Path: Reached through E3, E13
 - Bound request sizes, page sizes, recursion and query cost.
 - Fail fast with circuit breakers and shed load rather than queueing indefinitely.
 
-#### T-81 · [D] Alarm delivery through Bedside kiosk (Chromium / matchbox on DSI panel) can be blocked, delayed or flooded — **CRITICAL**
+##### T-81 · [D] Alarm delivery through Bedside kiosk (Chromium / matchbox on DSI panel) can be blocked, delayed or flooded — **CRITICAL** · in E3-D, E13-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-053)
 
@@ -2159,7 +2301,7 @@ Path: Reached through E3, E13
 - Fail loud: if the alarm path cannot be confirmed available, raise a local technical alarm.
 - Keep an independent local annunciation that does not depend on the network at all.
 
-#### T-85 · [D] Clinical data from Bedside kiosk (Chromium / matchbox on DSI panel) may be unavailable when a decision has to be made — **CRITICAL**
+##### T-85 · [D] Clinical data from Bedside kiosk (Chromium / matchbox on DSI panel) may be unavailable when a decision has to be made — **CRITICAL** · in E3-D, E13-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-056)
 
@@ -2185,7 +2327,7 @@ Path: Reached through E3, E13
 - Keep an independent, offline-capable copy of data needed for urgent care.
 - Cache the most recent values locally with an explicit staleness indicator.
 
-#### T-86 · [D] Loss of Bedside kiosk (Chromium / matchbox on DSI panel) delays or prevents care — **CRITICAL**
+##### T-86 · [D] Loss of Bedside kiosk (Chromium / matchbox on DSI panel) delays or prevents care — **CRITICAL** · in E3-D, E13-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-057)
 
@@ -2211,7 +2353,7 @@ Path: Reached through E3, E13
 - Provide a documented, rehearsed manual fallback that does not depend on the compromised system.
 - Segment the device network so an outage elsewhere in the hospital cannot take clinical care down with it.
 
-#### T-76 · [E] No effective authorisation model in Bedside kiosk (Chromium / matchbox on DSI panel) — **CRITICAL**
+##### T-76 · [E] No effective authorisation model in Bedside kiosk (Chromium / matchbox on DSI panel) — **CRITICAL** · in E3-E, E13-E
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-048)
 
@@ -2237,7 +2379,7 @@ Path: Reached through E3, E13
 - Separate administrative endpoints and require step-up authentication for them.
 - Log every authorisation denial - a burst of denials is an attack in progress.
 
-#### T-79 · [E] Bedside kiosk (Chromium / matchbox on DSI panel) runs software that no longer receives security fixes — **CRITICAL**
+##### T-79 · [E] Bedside kiosk (Chromium / matchbox on DSI panel) runs software that no longer receives security fixes — **CRITICAL** · in E3-E, E13-E
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-051)
 
@@ -2263,7 +2405,7 @@ Path: Reached through E3, E13
 - Keep the design modular enough that a third-party component can be swapped.
 - Until then, reduce what can reach it, and tell users what they need to know to manage the risk.
 
-#### T-368 · [E] Privilege crosses a trust boundary into Bedside kiosk (Chromium / matchbox on DSI panel) — **CRITICAL**
+##### T-368 · [E] Privilege crosses a trust boundary into Bedside kiosk (Chromium / matchbox on DSI panel) — **CRITICAL** · in E3-E
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-059)
 
@@ -2291,7 +2433,7 @@ Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 - Grant the calling identity the narrowest set of operations that flow actually needs.
 - Treat everything arriving from across the boundary as untrusted input as well.
 
-#### T-384 · [E] Debug or dormant interface "Paired HID input" reaches Bedside kiosk (Chromium / matchbox on DSI panel) — **CRITICAL**
+##### T-384 · [E] Debug or dormant interface "Paired HID input" reaches Bedside kiosk (Chromium / matchbox on DSI panel) — **CRITICAL** · in E13-E
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-062)
 
@@ -2319,7 +2461,7 @@ Path: Travels on E13 (DF-21, internal attack surface)
 - Where an interface has to remain, require the same authentication and authorisation as any other entry point.
 - Show that dormant functionality cannot be activated, and seal ports that should never be opened.
 
-#### T-73 · [I] Weak authorisation over sensitive data in Bedside kiosk (Chromium / matchbox on DSI panel) — **HIGH**
+##### T-73 · [I] Weak authorisation over sensitive data in Bedside kiosk (Chromium / matchbox on DSI panel) — **HIGH** · in E3-I, E13-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -2340,7 +2482,7 @@ Path: Reached through E3, E13
 - Check object-level ownership, not just that the caller is logged in.
 - Cover the negative cases in tests: another tenant's id, a guessed id, a removed role.
 
-#### T-74 · [I] Leakage through errors, responses and telemetry from Bedside kiosk (Chromium / matchbox on DSI panel) — **HIGH**
+##### T-74 · [I] Leakage through errors, responses and telemetry from Bedside kiosk (Chromium / matchbox on DSI panel) — **HIGH** · in E3-I, E13-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -2361,7 +2503,7 @@ Path: Reached through E3, E13
 - Disable debug endpoints and directory listings in production.
 - Return only the fields the caller needs; do not filter sensitive fields in the client.
 
-#### T-72 · [R] Bedside kiosk (Chromium / matchbox on DSI panel) keeps no security audit trail — **MEDIUM**
+##### T-72 · [R] Bedside kiosk (Chromium / matchbox on DSI panel) keeps no security audit trail — **MEDIUM** · in E3-R, E13-R
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -2382,7 +2524,7 @@ Path: Reached through E3, E13
 - Record who, what, when, from where, and the outcome - and never the secret or the sensitive payload itself.
 - Forward logs off the host to storage the process cannot rewrite.
 
-#### T-83 · [R] Alarm history at Bedside kiosk (Chromium / matchbox on DSI panel) is not reliable evidence — **MEDIUM**
+##### T-83 · [R] Alarm history at Bedside kiosk (Chromium / matchbox on DSI panel) is not reliable evidence — **MEDIUM** · in E3-R, E13-R
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -2405,11 +2547,11 @@ Path: Reached through E3, E13
 - Store alarm history where the clinical or service user cannot edit it, and synchronise clocks.
 - Review silenced and repeatedly-acknowledged alarms as a safety signal.
 
-### USB host ports (udev auto-mount) (Process)
+#### USB host ports (udev auto-mount) (Process)
 
 _The Pi's four USB-A ports, live and unblanked at the bedside. udev auto-mounts any removable volume and the kernel binds any device that enumerates as a keyboard. Physical surface — not one of the numbered lab surfaces._
 
-#### T-149 · [S] USB host ports (udev auto-mount) accepts unauthenticated callers — **CRITICAL**
+##### T-149 · [S] USB host ports (udev auto-mount) accepts unauthenticated callers — **CRITICAL** · in E10-S, E14-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-072)
 
@@ -2435,7 +2577,7 @@ Path: Reached through E10, E14
 - Use mutual TLS or signed service tokens between internal components.
 - Do not rely on network position alone as proof of identity.
 
-#### T-150 · [S] Clients cannot verify they are talking to the real USB host ports (udev auto-mount) — **CRITICAL**
+##### T-150 · [S] Clients cannot verify they are talking to the real USB host ports (udev auto-mount) — **CRITICAL** · in E10-S, E14-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-073)
 
@@ -2461,7 +2603,7 @@ Path: Reached through E10, E14
 - Use mutual TLS or a service mesh identity for internal callers.
 - Protect the name resolution path (DNSSEC, static service discovery, no user-controlled hostnames).
 
-#### T-164 · [S] Alarms carried by USB host ports (udev auto-mount) cannot be shown to be genuine — **CRITICAL**
+##### T-164 · [S] Alarms carried by USB host ports (udev auto-mount) cannot be shown to be genuine — **CRITICAL** · in E10-S, E14-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-084)
 
@@ -2487,7 +2629,7 @@ Path: Reached through E10, E14
 - Include device identity, patient context and a timestamp inside the signed alarm payload.
 - Reconcile remote alarm state against the device periodically instead of trusting the last message received.
 
-#### T-374 · [S] Unauthenticated inbound flow "USB port access" — **CRITICAL**
+##### T-374 · [S] Unauthenticated inbound flow "USB port access" — **CRITICAL** · in E10-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-086)
 
@@ -2515,7 +2657,7 @@ Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 - Reject requests whose identity cannot be verified rather than defaulting to a shared identity.
 - Do not treat "it came from inside the network" as authentication.
 
-#### T-151 · [T] Untrusted input reaches USB host ports (udev auto-mount) without strict validation — **CRITICAL**
+##### T-151 · [T] Untrusted input reaches USB host ports (udev auto-mount) without strict validation — **CRITICAL** · in E10-T, E14-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-074)
 
@@ -2541,7 +2683,7 @@ Path: Reached through E10, E14
 - Use parameterised queries and safe APIs instead of building strings for SQL, shell or templates.
 - Encode output for the context it lands in, and re-validate on the server even if the client already did.
 
-#### T-152 · [T] Integrity of the code and configuration of USB host ports (udev auto-mount) — **CRITICAL**
+##### T-152 · [T] Integrity of the code and configuration of USB host ports (udev auto-mount) — **CRITICAL** · in E10-T, E14-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-075)
 
@@ -2567,7 +2709,7 @@ Path: Reached through E10, E14
 - Sign build artefacts and verify signatures at deploy time; keep an immutable, reproducible image.
 - Treat configuration as code with review and integrity checks; restrict who can deploy.
 
-#### T-160 · [T] Updates to USB host ports (udev auto-mount) are installed without cryptographic authentication — **CRITICAL**
+##### T-160 · [T] Updates to USB host ports (udev auto-mount) are installed without cryptographic authentication — **CRITICAL** · in E10-T, E14-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-080)
 
@@ -2593,7 +2735,7 @@ Path: Reached through E10, E14
 - Sign the version number and metadata along with the image, so an old vulnerable release cannot be presented as new.
 - Require an authenticated, authorised user or server before an update is offered at all.
 
-#### T-161 · [T] Third-party software in USB host ports (udev auto-mount) is not traced to an SBOM — **CRITICAL**
+##### T-161 · [T] Third-party software in USB host ports (udev auto-mount) is not traced to an SBOM — **CRITICAL** · in E10-T, E14-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-081)
 
@@ -2619,7 +2761,7 @@ Path: Reached through E10, E14
 - Record each component's level of support and end-of-support date alongside it.
 - Monitor the SBOM against vulnerability sources, including the CISA Known Exploited Vulnerabilities catalogue.
 
-#### T-162 · [T] Alarm conditions or thresholds at USB host ports (udev auto-mount) can be tampered with — **CRITICAL**
+##### T-162 · [T] Alarm conditions or thresholds at USB host ports (udev auto-mount) can be tampered with — **CRITICAL** · in E10-T, E14-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-082)
 
@@ -2646,7 +2788,7 @@ Path: Reached through E10, E14
 - Restrict who can change alarm limits, and record every change with the identity that made it.
 - Annunciate locally at the device as well as remotely, so tampering with one path does not silence both.
 
-#### T-156 · [D] USB host ports (udev auto-mount) has no protection against resource exhaustion — **CRITICAL**
+##### T-156 · [D] USB host ports (udev auto-mount) has no protection against resource exhaustion — **CRITICAL** · in E10-D, E14-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-076)
 
@@ -2672,7 +2814,7 @@ Path: Reached through E10, E14
 - Bound request sizes, page sizes, recursion and query cost.
 - Fail fast with circuit breakers and shed load rather than queueing indefinitely.
 
-#### T-163 · [D] Alarm delivery through USB host ports (udev auto-mount) can be blocked, delayed or flooded — **CRITICAL**
+##### T-163 · [D] Alarm delivery through USB host ports (udev auto-mount) can be blocked, delayed or flooded — **CRITICAL** · in E10-D, E14-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-083)
 
@@ -2699,7 +2841,7 @@ Path: Reached through E10, E14
 - Fail loud: if the alarm path cannot be confirmed available, raise a local technical alarm.
 - Keep an independent local annunciation that does not depend on the network at all.
 
-#### T-166 · [D] Loss of USB host ports (udev auto-mount) delays or prevents care — **CRITICAL**
+##### T-166 · [D] Loss of USB host ports (udev auto-mount) delays or prevents care — **CRITICAL** · in E10-D, E14-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-085)
 
@@ -2725,7 +2867,7 @@ Path: Reached through E10, E14
 - Provide a documented, rehearsed manual fallback that does not depend on the compromised system.
 - Segment the device network so an outage elsewhere in the hospital cannot take clinical care down with it.
 
-#### T-157 · [E] USB host ports (udev auto-mount) runs with administrative privilege — **CRITICAL**
+##### T-157 · [E] USB host ports (udev auto-mount) runs with administrative privilege — **CRITICAL** · in E10-E, E14-E
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-077)
 
@@ -2751,7 +2893,7 @@ Path: Reached through E10, E14
 - Drop capabilities, use a read-only filesystem, and isolate with containers or sandboxing.
 - Separate administrative functions into their own component with its own identity.
 
-#### T-158 · [E] No effective authorisation model in USB host ports (udev auto-mount) — **CRITICAL**
+##### T-158 · [E] No effective authorisation model in USB host ports (udev auto-mount) — **CRITICAL** · in E10-E, E14-E
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-078)
 
@@ -2777,7 +2919,7 @@ Path: Reached through E10, E14
 - Separate administrative endpoints and require step-up authentication for them.
 - Log every authorisation denial - a burst of denials is an attack in progress.
 
-#### T-159 · [E] Injection into a privileged process — **CRITICAL**
+##### T-159 · [E] Injection into a privileged process — **CRITICAL** · in E10-E, E14-E
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-079)
 
@@ -2803,7 +2945,7 @@ Path: Reached through E10, E14
 - Isolate the parsing or execution of untrusted content in a sandboxed, unprivileged worker.
 - Add detection for anomalous child processes and outbound connections from this component.
 
-#### T-375 · [E] Privilege crosses a trust boundary into USB host ports (udev auto-mount) — **CRITICAL**
+##### T-375 · [E] Privilege crosses a trust boundary into USB host ports (udev auto-mount) — **CRITICAL** · in E10-E
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-087)
 
@@ -2831,7 +2973,7 @@ Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 - Grant the calling identity the narrowest set of operations that flow actually needs.
 - Treat everything arriving from across the boundary as untrusted input as well.
 
-#### T-376 · [E] Debug or dormant interface "USB port access" reaches USB host ports (udev auto-mount) — **CRITICAL**
+##### T-376 · [E] Debug or dormant interface "USB port access" reaches USB host ports (udev auto-mount) — **CRITICAL** · in E10-E
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-088)
 
@@ -2859,7 +3001,7 @@ Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 - Where an interface has to remain, require the same authentication and authorisation as any other entry point.
 - Show that dormant functionality cannot be activated, and seal ports that should never be opened.
 
-#### T-154 · [I] Weak authorisation over sensitive data in USB host ports (udev auto-mount) — **HIGH**
+##### T-154 · [I] Weak authorisation over sensitive data in USB host ports (udev auto-mount) — **HIGH** · in E10-I, E14-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -2880,7 +3022,7 @@ Path: Reached through E10, E14
 - Check object-level ownership, not just that the caller is logged in.
 - Cover the negative cases in tests: another tenant's id, a guessed id, a removed role.
 
-#### T-155 · [I] Leakage through errors, responses and telemetry from USB host ports (udev auto-mount) — **HIGH**
+##### T-155 · [I] Leakage through errors, responses and telemetry from USB host ports (udev auto-mount) — **HIGH** · in E10-I, E14-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -2901,7 +3043,7 @@ Path: Reached through E10, E14
 - Disable debug endpoints and directory listings in production.
 - Return only the fields the caller needs; do not filter sensitive fields in the client.
 
-#### T-153 · [R] USB host ports (udev auto-mount) keeps no security audit trail — **MEDIUM**
+##### T-153 · [R] USB host ports (udev auto-mount) keeps no security audit trail — **MEDIUM** · in E10-R, E14-R
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -2922,7 +3064,7 @@ Path: Reached through E10, E14
 - Record who, what, when, from where, and the outcome - and never the secret or the sensitive payload itself.
 - Forward logs off the host to storage the process cannot rewrite.
 
-#### T-165 · [R] Alarm history at USB host ports (udev auto-mount) is not reliable evidence — **MEDIUM**
+##### T-165 · [R] Alarm history at USB host ports (udev auto-mount) is not reliable evidence — **MEDIUM** · in E10-R, E14-R
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -2945,11 +3087,11 @@ Path: Reached through E10, E14
 - Store alarm history where the clinical or service user cannot edit it, and synchronise clocks.
 - Review silenced and repeatedly-acknowledged alarms as a safety signal.
 
-### Bluetooth stack (BlueZ / bluetoothd, root) (Process)
+#### Bluetooth stack (BlueZ / bluetoothd, root) (Process)
 
 _The Pi's on-board controller and the BlueZ daemon: discoverable and pairable in the lab image, and the same radio the BLE advertiser broadcasts on. Physical / RF surface — not one of the numbered lab surfaces._
 
-#### T-167 · [S] Bluetooth stack (BlueZ / bluetoothd, root) accepts unauthenticated callers — **CRITICAL**
+##### T-167 · [S] Bluetooth stack (BlueZ / bluetoothd, root) accepts unauthenticated callers — **CRITICAL** · in E11-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-089)
 
@@ -2975,7 +3117,7 @@ Path: Reached through E11
 - Use mutual TLS or signed service tokens between internal components.
 - Do not rely on network position alone as proof of identity.
 
-#### T-168 · [S] Clients cannot verify they are talking to the real Bluetooth stack (BlueZ / bluetoothd, root) — **CRITICAL**
+##### T-168 · [S] Clients cannot verify they are talking to the real Bluetooth stack (BlueZ / bluetoothd, root) — **CRITICAL** · in E11-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-090)
 
@@ -3001,7 +3143,7 @@ Path: Reached through E11
 - Use mutual TLS or a service mesh identity for internal callers.
 - Protect the name resolution path (DNSSEC, static service discovery, no user-controlled hostnames).
 
-#### T-185 · [S] Alarms carried by Bluetooth stack (BlueZ / bluetoothd, root) cannot be shown to be genuine — **CRITICAL**
+##### T-185 · [S] Alarms carried by Bluetooth stack (BlueZ / bluetoothd, root) cannot be shown to be genuine — **CRITICAL** · in E11-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-103)
 
@@ -3027,7 +3169,7 @@ Path: Reached through E11
 - Include device identity, patient context and a timestamp inside the signed alarm payload.
 - Reconcile remote alarm state against the device periodically instead of trusting the last message received.
 
-#### T-377 · [S] Unauthenticated inbound flow "Bluetooth pairing / GATT access" — **CRITICAL**
+##### T-377 · [S] Unauthenticated inbound flow "Bluetooth pairing / GATT access" — **CRITICAL** · in E11-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-104)
 
@@ -3055,7 +3197,7 @@ Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 - Reject requests whose identity cannot be verified rather than defaulting to a shared identity.
 - Do not treat "it came from inside the network" as authentication.
 
-#### T-385 · [S] Unauthenticated inbound flow "HCI advertising control" — **CRITICAL**
+##### T-385 · [S] Unauthenticated inbound flow "HCI advertising control" — **CRITICAL** · in E11-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-107)
 
@@ -3083,7 +3225,7 @@ Path: Travels on DF-24
 - Reject requests whose identity cannot be verified rather than defaulting to a shared identity.
 - Do not treat "it came from inside the network" as authentication.
 
-#### T-169 · [T] Untrusted input reaches Bluetooth stack (BlueZ / bluetoothd, root) without strict validation — **CRITICAL**
+##### T-169 · [T] Untrusted input reaches Bluetooth stack (BlueZ / bluetoothd, root) without strict validation — **CRITICAL** · in E11-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-091)
 
@@ -3109,7 +3251,7 @@ Path: Reached through E11
 - Use parameterised queries and safe APIs instead of building strings for SQL, shell or templates.
 - Encode output for the context it lands in, and re-validate on the server even if the client already did.
 
-#### T-170 · [T] Integrity of the code and configuration of Bluetooth stack (BlueZ / bluetoothd, root) — **CRITICAL**
+##### T-170 · [T] Integrity of the code and configuration of Bluetooth stack (BlueZ / bluetoothd, root) — **CRITICAL** · in E11-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-092)
 
@@ -3135,7 +3277,7 @@ Path: Reached through E11
 - Sign build artefacts and verify signatures at deploy time; keep an immutable, reproducible image.
 - Treat configuration as code with review and integrity checks; restrict who can deploy.
 
-#### T-178 · [T] Updates to Bluetooth stack (BlueZ / bluetoothd, root) are installed without cryptographic authentication — **CRITICAL**
+##### T-178 · [T] Updates to Bluetooth stack (BlueZ / bluetoothd, root) are installed without cryptographic authentication — **CRITICAL** · in E11-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-097)
 
@@ -3161,7 +3303,7 @@ Path: Reached through E11
 - Sign the version number and metadata along with the image, so an old vulnerable release cannot be presented as new.
 - Require an authenticated, authorised user or server before an update is offered at all.
 
-#### T-179 · [T] Third-party software in Bluetooth stack (BlueZ / bluetoothd, root) is not traced to an SBOM — **CRITICAL**
+##### T-179 · [T] Third-party software in Bluetooth stack (BlueZ / bluetoothd, root) is not traced to an SBOM — **CRITICAL** · in E11-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-098)
 
@@ -3187,7 +3329,7 @@ Path: Reached through E11
 - Record each component's level of support and end-of-support date alongside it.
 - Monitor the SBOM against vulnerability sources, including the CISA Known Exploited Vulnerabilities catalogue.
 
-#### T-181 · [T] Clinical data at Bluetooth stack (BlueZ / bluetoothd, root) can be altered or substituted — **CRITICAL**
+##### T-181 · [T] Clinical data at Bluetooth stack (BlueZ / bluetoothd, root) can be altered or substituted — **CRITICAL** · in E11-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-099)
 
@@ -3213,7 +3355,7 @@ Path: Reached through E11
 - Sign results at the source; verify signatures before a result is used clinically.
 - Detect and flag stale data rather than displaying a last-known value as current.
 
-#### T-183 · [T] Alarm conditions or thresholds at Bluetooth stack (BlueZ / bluetoothd, root) can be tampered with — **CRITICAL**
+##### T-183 · [T] Alarm conditions or thresholds at Bluetooth stack (BlueZ / bluetoothd, root) can be tampered with — **CRITICAL** · in E11-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-101)
 
@@ -3240,7 +3382,7 @@ Path: Reached through E11
 - Restrict who can change alarm limits, and record every change with the identity that made it.
 - Annunciate locally at the device as well as remotely, so tampering with one path does not silence both.
 
-#### T-174 · [D] Bluetooth stack (BlueZ / bluetoothd, root) has no protection against resource exhaustion — **CRITICAL**
+##### T-174 · [D] Bluetooth stack (BlueZ / bluetoothd, root) has no protection against resource exhaustion — **CRITICAL** · in E11-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-093)
 
@@ -3266,7 +3408,7 @@ Path: Reached through E11
 - Bound request sizes, page sizes, recursion and query cost.
 - Fail fast with circuit breakers and shed load rather than queueing indefinitely.
 
-#### T-182 · [D] Clinical data from Bluetooth stack (BlueZ / bluetoothd, root) may be unavailable when a decision has to be made — **CRITICAL**
+##### T-182 · [D] Clinical data from Bluetooth stack (BlueZ / bluetoothd, root) may be unavailable when a decision has to be made — **CRITICAL** · in E11-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-100)
 
@@ -3292,7 +3434,7 @@ Path: Reached through E11
 - Keep an independent, offline-capable copy of data needed for urgent care.
 - Cache the most recent values locally with an explicit staleness indicator.
 
-#### T-184 · [D] Alarm delivery through Bluetooth stack (BlueZ / bluetoothd, root) can be blocked, delayed or flooded — **CRITICAL**
+##### T-184 · [D] Alarm delivery through Bluetooth stack (BlueZ / bluetoothd, root) can be blocked, delayed or flooded — **CRITICAL** · in E11-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-102)
 
@@ -3319,7 +3461,7 @@ Path: Reached through E11
 - Fail loud: if the alarm path cannot be confirmed available, raise a local technical alarm.
 - Keep an independent local annunciation that does not depend on the network at all.
 
-#### T-175 · [E] Bluetooth stack (BlueZ / bluetoothd, root) runs with administrative privilege — **CRITICAL**
+##### T-175 · [E] Bluetooth stack (BlueZ / bluetoothd, root) runs with administrative privilege — **CRITICAL** · in E11-E
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-094)
 
@@ -3345,7 +3487,7 @@ Path: Reached through E11
 - Drop capabilities, use a read-only filesystem, and isolate with containers or sandboxing.
 - Separate administrative functions into their own component with its own identity.
 
-#### T-176 · [E] No effective authorisation model in Bluetooth stack (BlueZ / bluetoothd, root) — **CRITICAL**
+##### T-176 · [E] No effective authorisation model in Bluetooth stack (BlueZ / bluetoothd, root) — **CRITICAL** · in E11-E
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-095)
 
@@ -3371,7 +3513,7 @@ Path: Reached through E11
 - Separate administrative endpoints and require step-up authentication for them.
 - Log every authorisation denial - a burst of denials is an attack in progress.
 
-#### T-177 · [E] Injection into a privileged process — **CRITICAL**
+##### T-177 · [E] Injection into a privileged process — **CRITICAL** · in E11-E
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-096)
 
@@ -3397,7 +3539,7 @@ Path: Reached through E11
 - Isolate the parsing or execution of untrusted content in a sandboxed, unprivileged worker.
 - Add detection for anomalous child processes and outbound connections from this component.
 
-#### T-378 · [E] Privilege crosses a trust boundary into Bluetooth stack (BlueZ / bluetoothd, root) — **CRITICAL**
+##### T-378 · [E] Privilege crosses a trust boundary into Bluetooth stack (BlueZ / bluetoothd, root) — **CRITICAL** · in E11-E
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-105)
 
@@ -3425,7 +3567,7 @@ Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 - Grant the calling identity the narrowest set of operations that flow actually needs.
 - Treat everything arriving from across the boundary as untrusted input as well.
 
-#### T-379 · [E] Debug or dormant interface "Bluetooth pairing / GATT access" reaches Bluetooth stack (BlueZ / bluetoothd, root) — **CRITICAL**
+##### T-379 · [E] Debug or dormant interface "Bluetooth pairing / GATT access" reaches Bluetooth stack (BlueZ / bluetoothd, root) — **CRITICAL** · in E11-E
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-106)
 
@@ -3453,7 +3595,7 @@ Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 - Where an interface has to remain, require the same authentication and authorisation as any other entry point.
 - Show that dormant functionality cannot be activated, and seal ports that should never be opened.
 
-#### T-172 · [I] Weak authorisation over sensitive data in Bluetooth stack (BlueZ / bluetoothd, root) — **HIGH**
+##### T-172 · [I] Weak authorisation over sensitive data in Bluetooth stack (BlueZ / bluetoothd, root) — **HIGH** · in E11-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -3474,7 +3616,7 @@ Path: Reached through E11
 - Check object-level ownership, not just that the caller is logged in.
 - Cover the negative cases in tests: another tenant's id, a guessed id, a removed role.
 
-#### T-173 · [I] Leakage through errors, responses and telemetry from Bluetooth stack (BlueZ / bluetoothd, root) — **HIGH**
+##### T-173 · [I] Leakage through errors, responses and telemetry from Bluetooth stack (BlueZ / bluetoothd, root) — **HIGH** · in E11-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -3495,7 +3637,7 @@ Path: Reached through E11
 - Disable debug endpoints and directory listings in production.
 - Return only the fields the caller needs; do not filter sensitive fields in the client.
 
-#### T-180 · [I] Keys held by Bluetooth stack (BlueZ / bluetoothd, root) can be read out of storage — **HIGH**
+##### T-180 · [I] Keys held by Bluetooth stack (BlueZ / bluetoothd, root) can be read out of storage — **HIGH** · in E11-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -3515,7 +3657,7 @@ Path: Reached through E11
 - Hold keys in a secure element, TPM or hardware-backed keystore so they can be used but not exported.
 - Limit what a single device key can do, and be able to revoke it.
 
-#### T-171 · [R] Bluetooth stack (BlueZ / bluetoothd, root) keeps no security audit trail — **MEDIUM**
+##### T-171 · [R] Bluetooth stack (BlueZ / bluetoothd, root) keeps no security audit trail — **MEDIUM** · in E11-R
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -3536,7 +3678,7 @@ Path: Reached through E11
 - Record who, what, when, from where, and the outcome - and never the secret or the sensitive payload itself.
 - Forward logs off the host to storage the process cannot rewrite.
 
-#### T-186 · [R] Alarm history at Bluetooth stack (BlueZ / bluetoothd, root) is not reliable evidence — **MEDIUM**
+##### T-186 · [R] Alarm history at Bluetooth stack (BlueZ / bluetoothd, root) is not reliable evidence — **MEDIUM** · in E11-R
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -3559,11 +3701,11 @@ Path: Reached through E11
 - Store alarm history where the clinical or service user cannot edit it, and synchronise clocks.
 - Review silenced and repeatedly-acknowledged alarms as a safety signal.
 
-### Touchscreen HMI (DSI panel + libinput) (Process)
+#### Touchscreen HMI (DSI panel + libinput) (Process)
 
 _The 7-inch bedside touch panel: the only thing the clinician actually looks at, and the input device for the kiosk session on tty1. Physical surface — not one of the numbered lab surfaces._
 
-#### T-187 · [S] Touchscreen HMI (DSI panel + libinput) accepts unauthenticated callers — **CRITICAL**
+##### T-187 · [S] Touchscreen HMI (DSI panel + libinput) accepts unauthenticated callers — **CRITICAL** · in E12-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-108)
 
@@ -3589,7 +3731,7 @@ Path: Reached through E12
 - Use mutual TLS or signed service tokens between internal components.
 - Do not rely on network position alone as proof of identity.
 
-#### T-188 · [S] Clients cannot verify they are talking to the real Touchscreen HMI (DSI panel + libinput) — **CRITICAL**
+##### T-188 · [S] Clients cannot verify they are talking to the real Touchscreen HMI (DSI panel + libinput) — **CRITICAL** · in E12-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-109)
 
@@ -3615,7 +3757,7 @@ Path: Reached through E12
 - Use mutual TLS or a service mesh identity for internal callers.
 - Protect the name resolution path (DNSSEC, static service discovery, no user-controlled hostnames).
 
-#### T-200 · [S] Alarms carried by Touchscreen HMI (DSI panel + libinput) cannot be shown to be genuine — **CRITICAL**
+##### T-200 · [S] Alarms carried by Touchscreen HMI (DSI panel + libinput) cannot be shown to be genuine — **CRITICAL** · in E12-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-118)
 
@@ -3641,7 +3783,7 @@ Path: Reached through E12
 - Include device identity, patient context and a timestamp inside the signed alarm payload.
 - Reconcile remote alarm state against the device periodically instead of trusting the last message received.
 
-#### T-380 · [S] Unauthenticated inbound flow "Unattended panel use" — **CRITICAL**
+##### T-380 · [S] Unauthenticated inbound flow "Unattended panel use" — **CRITICAL** · in E12-S
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-122)
 
@@ -3669,7 +3811,7 @@ Path: Crosses TB-2, TB-4 via E12 (DF-18, external attack surface)
 - Reject requests whose identity cannot be verified rather than defaulting to a shared identity.
 - Do not treat "it came from inside the network" as authentication.
 
-#### T-189 · [T] Untrusted input reaches Touchscreen HMI (DSI panel + libinput) without strict validation — **CRITICAL**
+##### T-189 · [T] Untrusted input reaches Touchscreen HMI (DSI panel + libinput) without strict validation — **CRITICAL** · in E12-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-110)
 
@@ -3695,7 +3837,7 @@ Path: Reached through E12
 - Use parameterised queries and safe APIs instead of building strings for SQL, shell or templates.
 - Encode output for the context it lands in, and re-validate on the server even if the client already did.
 
-#### T-190 · [T] Integrity of the code and configuration of Touchscreen HMI (DSI panel + libinput) — **CRITICAL**
+##### T-190 · [T] Integrity of the code and configuration of Touchscreen HMI (DSI panel + libinput) — **CRITICAL** · in E12-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-111)
 
@@ -3721,7 +3863,7 @@ Path: Reached through E12
 - Sign build artefacts and verify signatures at deploy time; keep an immutable, reproducible image.
 - Treat configuration as code with review and integrity checks; restrict who can deploy.
 
-#### T-196 · [T] Updates to Touchscreen HMI (DSI panel + libinput) are installed without cryptographic authentication — **CRITICAL**
+##### T-196 · [T] Updates to Touchscreen HMI (DSI panel + libinput) are installed without cryptographic authentication — **CRITICAL** · in E12-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-114)
 
@@ -3747,7 +3889,7 @@ Path: Reached through E12
 - Sign the version number and metadata along with the image, so an old vulnerable release cannot be presented as new.
 - Require an authenticated, authorised user or server before an update is offered at all.
 
-#### T-197 · [T] Third-party software in Touchscreen HMI (DSI panel + libinput) is not traced to an SBOM — **CRITICAL**
+##### T-197 · [T] Third-party software in Touchscreen HMI (DSI panel + libinput) is not traced to an SBOM — **CRITICAL** · in E12-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-115)
 
@@ -3773,7 +3915,7 @@ Path: Reached through E12
 - Record each component's level of support and end-of-support date alongside it.
 - Monitor the SBOM against vulnerability sources, including the CISA Known Exploited Vulnerabilities catalogue.
 
-#### T-198 · [T] Alarm conditions or thresholds at Touchscreen HMI (DSI panel + libinput) can be tampered with — **CRITICAL**
+##### T-198 · [T] Alarm conditions or thresholds at Touchscreen HMI (DSI panel + libinput) can be tampered with — **CRITICAL** · in E12-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-116)
 
@@ -3800,7 +3942,7 @@ Path: Reached through E12
 - Restrict who can change alarm limits, and record every change with the identity that made it.
 - Annunciate locally at the device as well as remotely, so tampering with one path does not silence both.
 
-#### T-202 · [T] Clinical data at Touchscreen HMI (DSI panel + libinput) can be altered or substituted — **CRITICAL**
+##### T-202 · [T] Clinical data at Touchscreen HMI (DSI panel + libinput) can be altered or substituted — **CRITICAL** · in E12-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-119)
 
@@ -3826,7 +3968,7 @@ Path: Reached through E12
 - Sign results at the source; verify signatures before a result is used clinically.
 - Detect and flag stale data rather than displaying a last-known value as current.
 
-#### T-194 · [D] Touchscreen HMI (DSI panel + libinput) has no protection against resource exhaustion — **CRITICAL**
+##### T-194 · [D] Touchscreen HMI (DSI panel + libinput) has no protection against resource exhaustion — **CRITICAL** · in E12-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-112)
 
@@ -3852,7 +3994,7 @@ Path: Reached through E12
 - Bound request sizes, page sizes, recursion and query cost.
 - Fail fast with circuit breakers and shed load rather than queueing indefinitely.
 
-#### T-199 · [D] Alarm delivery through Touchscreen HMI (DSI panel + libinput) can be blocked, delayed or flooded — **CRITICAL**
+##### T-199 · [D] Alarm delivery through Touchscreen HMI (DSI panel + libinput) can be blocked, delayed or flooded — **CRITICAL** · in E12-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-117)
 
@@ -3879,7 +4021,7 @@ Path: Reached through E12
 - Fail loud: if the alarm path cannot be confirmed available, raise a local technical alarm.
 - Keep an independent local annunciation that does not depend on the network at all.
 
-#### T-203 · [D] Clinical data from Touchscreen HMI (DSI panel + libinput) may be unavailable when a decision has to be made — **CRITICAL**
+##### T-203 · [D] Clinical data from Touchscreen HMI (DSI panel + libinput) may be unavailable when a decision has to be made — **CRITICAL** · in E12-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-120)
 
@@ -3905,7 +4047,7 @@ Path: Reached through E12
 - Keep an independent, offline-capable copy of data needed for urgent care.
 - Cache the most recent values locally with an explicit staleness indicator.
 
-#### T-204 · [D] Loss of Touchscreen HMI (DSI panel + libinput) delays or prevents care — **CRITICAL**
+##### T-204 · [D] Loss of Touchscreen HMI (DSI panel + libinput) delays or prevents care — **CRITICAL** · in E12-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-121)
 
@@ -3931,7 +4073,7 @@ Path: Reached through E12
 - Provide a documented, rehearsed manual fallback that does not depend on the compromised system.
 - Segment the device network so an outage elsewhere in the hospital cannot take clinical care down with it.
 
-#### T-195 · [E] No effective authorisation model in Touchscreen HMI (DSI panel + libinput) — **CRITICAL**
+##### T-195 · [E] No effective authorisation model in Touchscreen HMI (DSI panel + libinput) — **CRITICAL** · in E12-E
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-113)
 
@@ -3957,7 +4099,7 @@ Path: Reached through E12
 - Separate administrative endpoints and require step-up authentication for them.
 - Log every authorisation denial - a burst of denials is an attack in progress.
 
-#### T-381 · [E] Privilege crosses a trust boundary into Touchscreen HMI (DSI panel + libinput) — **CRITICAL**
+##### T-381 · [E] Privilege crosses a trust boundary into Touchscreen HMI (DSI panel + libinput) — **CRITICAL** · in E12-E
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-123)
 
@@ -3985,7 +4127,7 @@ Path: Crosses TB-2, TB-4 via E12 (DF-18, external attack surface)
 - Grant the calling identity the narrowest set of operations that flow actually needs.
 - Treat everything arriving from across the boundary as untrusted input as well.
 
-#### T-192 · [I] Weak authorisation over sensitive data in Touchscreen HMI (DSI panel + libinput) — **HIGH**
+##### T-192 · [I] Weak authorisation over sensitive data in Touchscreen HMI (DSI panel + libinput) — **HIGH** · in E12-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -4006,7 +4148,7 @@ Path: Reached through E12
 - Check object-level ownership, not just that the caller is logged in.
 - Cover the negative cases in tests: another tenant's id, a guessed id, a removed role.
 
-#### T-193 · [I] Leakage through errors, responses and telemetry from Touchscreen HMI (DSI panel + libinput) — **HIGH**
+##### T-193 · [I] Leakage through errors, responses and telemetry from Touchscreen HMI (DSI panel + libinput) — **HIGH** · in E12-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -4027,7 +4169,7 @@ Path: Reached through E12
 - Disable debug endpoints and directory listings in production.
 - Return only the fields the caller needs; do not filter sensitive fields in the client.
 
-#### T-191 · [R] Touchscreen HMI (DSI panel + libinput) keeps no security audit trail — **MEDIUM**
+##### T-191 · [R] Touchscreen HMI (DSI panel + libinput) keeps no security audit trail — **MEDIUM** · in E12-R
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -4048,7 +4190,7 @@ Path: Reached through E12
 - Record who, what, when, from where, and the outcome - and never the secret or the sensitive payload itself.
 - Forward logs off the host to storage the process cannot rewrite.
 
-#### T-201 · [R] Alarm history at Touchscreen HMI (DSI panel + libinput) is not reliable evidence — **MEDIUM**
+##### T-201 · [R] Alarm history at Touchscreen HMI (DSI panel + libinput) is not reliable evidence — **MEDIUM** · in E12-R
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -4071,11 +4213,11 @@ Path: Reached through E12
 - Store alarm history where the clinical or service user cannot edit it, and synchronise clocks.
 - Review silenced and repeatedly-acknowledged alarms as a safety signal.
 
-### Console session (Data flow)
+#### Console session (Data flow)
 
 _Clinician reviews glucose/alarms and administers the device._
 
-#### T-212 · [T] Traffic on "Console session" can be altered in transit — **CRITICAL**
+##### T-212 · [T] Traffic on "Console session" can be altered in transit — **CRITICAL** · in E2-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-124)
 
@@ -4098,7 +4240,7 @@ Path: Crosses TB-1, TB-2 via E2 (DF-2, external attack surface)
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-213 · [T] No end-to-end integrity on "Console session" across a trust boundary — **CRITICAL**
+##### T-213 · [T] No end-to-end integrity on "Console session" across a trust boundary — **CRITICAL** · in E2-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-125)
 
@@ -4121,7 +4263,7 @@ Path: Crosses TB-1, TB-2 via E2 (DF-2, external attack surface)
 - Validate signed tokens at the destination rather than trusting a header added by a proxy.
 - Re-authorise at the destination instead of assuming the gateway did it.
 
-#### T-218 · [T] Commands on "Console session" can be captured and replayed — **CRITICAL**
+##### T-218 · [T] Commands on "Console session" can be captured and replayed — **CRITICAL** · in E2-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-128)
 
@@ -4144,7 +4286,7 @@ Path: Crosses TB-1, TB-2 via E2 (DF-2, external attack surface)
 - Authenticate the counter along with the command, so it cannot be rewritten in transit.
 - Limit how long a session, and therefore a captured message, stays valid.
 
-#### T-219 · [T] Clinical data at Console session can be altered or substituted — **CRITICAL**
+##### T-219 · [T] Clinical data at Console session can be altered or substituted — **CRITICAL** · in E2-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-129)
 
@@ -4167,7 +4309,7 @@ Path: Crosses TB-1, TB-2 via E2 (DF-2, external attack surface)
 - Sign results at the source; verify signatures before a result is used clinically.
 - Detect and flag stale data rather than displaying a last-known value as current.
 
-#### T-216 · [D] "Console session" can be flooded — **CRITICAL**
+##### T-216 · [D] "Console session" can be flooded — **CRITICAL** · in E2-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-126)
 
@@ -4190,7 +4332,7 @@ Path: Crosses TB-1, TB-2 via E2 (DF-2, external attack surface)
 - Set timeouts and retry budgets with backoff and jitter so retries do not amplify the flood.
 - Put a CDN or scrubbing service in front of internet-facing entry points.
 
-#### T-217 · [D] Availability of "Console session" as a dependency — **CRITICAL**
+##### T-217 · [D] Availability of "Console session" as a dependency — **CRITICAL** · in E2-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-127)
 
@@ -4213,7 +4355,7 @@ Path: Crosses TB-1, TB-2 via E2 (DF-2, external attack surface)
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-#### T-220 · [D] Clinical data from Console session may be unavailable when a decision has to be made — **CRITICAL**
+##### T-220 · [D] Clinical data from Console session may be unavailable when a decision has to be made — **CRITICAL** · in E2-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-130)
 
@@ -4236,7 +4378,7 @@ Path: Crosses TB-1, TB-2 via E2 (DF-2, external attack surface)
 - Keep an independent, offline-capable copy of data needed for urgent care.
 - Cache the most recent values locally with an explicit staleness indicator.
 
-#### T-214 · [I] Data on "Console session" is exposed in transit — **HIGH**
+##### T-214 · [I] Data on "Console session" is exposed in transit — **HIGH** · in E2-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -4255,7 +4397,7 @@ Path: Crosses TB-1, TB-2 via E2 (DF-2, external attack surface)
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-#### T-215 · [I] Sensitive data leaves a trust boundary on "Console session" — **HIGH**
+##### T-215 · [I] Sensitive data leaves a trust boundary on "Console session" — **HIGH** · in E2-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -4274,11 +4416,11 @@ Path: Crosses TB-1, TB-2 via E2 (DF-2, external attack surface)
 - Mask, tokenise or redact fields the far side does not need.
 - Record the transfer, and confirm the receiving side's controls contractually and technically.
 
-### Bedside interaction (Data flow)
+#### Bedside interaction (Data flow)
 
 _Clinician glances at the kiosk and unlocks it at the bedside._
 
-#### T-221 · [T] Traffic on "Bedside interaction" can be altered in transit — **CRITICAL**
+##### T-221 · [T] Traffic on "Bedside interaction" can be altered in transit — **CRITICAL** · in E3-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-131)
 
@@ -4301,7 +4443,7 @@ Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-222 · [T] No end-to-end integrity on "Bedside interaction" across a trust boundary — **CRITICAL**
+##### T-222 · [T] No end-to-end integrity on "Bedside interaction" across a trust boundary — **CRITICAL** · in E3-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-132)
 
@@ -4324,7 +4466,7 @@ Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 - Validate signed tokens at the destination rather than trusting a header added by a proxy.
 - Re-authorise at the destination instead of assuming the gateway did it.
 
-#### T-227 · [T] Commands on "Bedside interaction" can be captured and replayed — **CRITICAL**
+##### T-227 · [T] Commands on "Bedside interaction" can be captured and replayed — **CRITICAL** · in E3-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-135)
 
@@ -4347,7 +4489,7 @@ Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 - Authenticate the counter along with the command, so it cannot be rewritten in transit.
 - Limit how long a session, and therefore a captured message, stays valid.
 
-#### T-228 · [T] Alarm conditions or thresholds at Bedside interaction can be tampered with — **CRITICAL**
+##### T-228 · [T] Alarm conditions or thresholds at Bedside interaction can be tampered with — **CRITICAL** · in E3-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-136)
 
@@ -4371,7 +4513,7 @@ Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 - Restrict who can change alarm limits, and record every change with the identity that made it.
 - Annunciate locally at the device as well as remotely, so tampering with one path does not silence both.
 
-#### T-230 · [T] Clinical data at Bedside interaction can be altered or substituted — **CRITICAL**
+##### T-230 · [T] Clinical data at Bedside interaction can be altered or substituted — **CRITICAL** · in E3-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-138)
 
@@ -4394,7 +4536,7 @@ Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 - Sign results at the source; verify signatures before a result is used clinically.
 - Detect and flag stale data rather than displaying a last-known value as current.
 
-#### T-225 · [D] "Bedside interaction" can be flooded — **CRITICAL**
+##### T-225 · [D] "Bedside interaction" can be flooded — **CRITICAL** · in E3-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-133)
 
@@ -4417,7 +4559,7 @@ Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 - Set timeouts and retry budgets with backoff and jitter so retries do not amplify the flood.
 - Put a CDN or scrubbing service in front of internet-facing entry points.
 
-#### T-226 · [D] Availability of "Bedside interaction" as a dependency — **CRITICAL**
+##### T-226 · [D] Availability of "Bedside interaction" as a dependency — **CRITICAL** · in E3-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-134)
 
@@ -4440,7 +4582,7 @@ Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-#### T-229 · [D] Alarm delivery through Bedside interaction can be blocked, delayed or flooded — **CRITICAL**
+##### T-229 · [D] Alarm delivery through Bedside interaction can be blocked, delayed or flooded — **CRITICAL** · in E3-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-137)
 
@@ -4464,7 +4606,7 @@ Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 - Fail loud: if the alarm path cannot be confirmed available, raise a local technical alarm.
 - Keep an independent local annunciation that does not depend on the network at all.
 
-#### T-231 · [D] Clinical data from Bedside interaction may be unavailable when a decision has to be made — **CRITICAL**
+##### T-231 · [D] Clinical data from Bedside interaction may be unavailable when a decision has to be made — **CRITICAL** · in E3-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-139)
 
@@ -4487,7 +4629,7 @@ Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 - Keep an independent, offline-capable copy of data needed for urgent care.
 - Cache the most recent values locally with an explicit staleness indicator.
 
-#### T-223 · [I] Data on "Bedside interaction" is exposed in transit — **HIGH**
+##### T-223 · [I] Data on "Bedside interaction" is exposed in transit — **HIGH** · in E3-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -4506,7 +4648,7 @@ Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-#### T-224 · [I] Sensitive data leaves a trust boundary on "Bedside interaction" — **HIGH**
+##### T-224 · [I] Sensitive data leaves a trust boundary on "Bedside interaction" — **HIGH** · in E3-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -4525,11 +4667,11 @@ Path: Crosses TB-1, TB-2 via E3 (DF-3, external attack surface)
 - Mask, tokenise or redact fields the far side does not need.
 - Record the transfer, and confirm the receiving side's controls contractually and technically.
 
-### HL7 v2 query / result (MLLP) (Data flow)
+#### HL7 v2 query / result (MLLP) (Data flow)
 
 _QRY^Q01 in, ORU^R01 with PHI out. Cleartext, unauthenticated._
 
-#### T-232 · [T] Traffic on "HL7 v2 query / result (MLLP)" can be altered in transit — **CRITICAL**
+##### T-232 · [T] Traffic on "HL7 v2 query / result (MLLP)" can be altered in transit — **CRITICAL** · in E4-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-140)
 
@@ -4552,7 +4694,7 @@ Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-233 · [T] No end-to-end integrity on "HL7 v2 query / result (MLLP)" across a trust boundary — **CRITICAL**
+##### T-233 · [T] No end-to-end integrity on "HL7 v2 query / result (MLLP)" across a trust boundary — **CRITICAL** · in E4-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-141)
 
@@ -4575,7 +4717,7 @@ Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 - Validate signed tokens at the destination rather than trusting a header added by a proxy.
 - Re-authorise at the destination instead of assuming the gateway did it.
 
-#### T-238 · [T] Clinical data at HL7 v2 query / result (MLLP) can be altered or substituted — **CRITICAL**
+##### T-238 · [T] Clinical data at HL7 v2 query / result (MLLP) can be altered or substituted — **CRITICAL** · in E4-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-144)
 
@@ -4598,7 +4740,7 @@ Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 - Sign results at the source; verify signatures before a result is used clinically.
 - Detect and flag stale data rather than displaying a last-known value as current.
 
-#### T-236 · [D] "HL7 v2 query / result (MLLP)" can be flooded — **CRITICAL**
+##### T-236 · [D] "HL7 v2 query / result (MLLP)" can be flooded — **CRITICAL** · in E4-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-142)
 
@@ -4621,7 +4763,7 @@ Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 - Set timeouts and retry budgets with backoff and jitter so retries do not amplify the flood.
 - Put a CDN or scrubbing service in front of internet-facing entry points.
 
-#### T-237 · [D] Availability of "HL7 v2 query / result (MLLP)" as a dependency — **CRITICAL**
+##### T-237 · [D] Availability of "HL7 v2 query / result (MLLP)" as a dependency — **CRITICAL** · in E4-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-143)
 
@@ -4644,7 +4786,7 @@ Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-#### T-239 · [D] Clinical data from HL7 v2 query / result (MLLP) may be unavailable when a decision has to be made — **CRITICAL**
+##### T-239 · [D] Clinical data from HL7 v2 query / result (MLLP) may be unavailable when a decision has to be made — **CRITICAL** · in E4-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-145)
 
@@ -4667,7 +4809,7 @@ Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 - Keep an independent, offline-capable copy of data needed for urgent care.
 - Cache the most recent values locally with an explicit staleness indicator.
 
-#### T-234 · [I] Data on "HL7 v2 query / result (MLLP)" is exposed in transit — **HIGH**
+##### T-234 · [I] Data on "HL7 v2 query / result (MLLP)" is exposed in transit — **HIGH** · in E4-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -4686,7 +4828,7 @@ Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-#### T-235 · [I] Sensitive data leaves a trust boundary on "HL7 v2 query / result (MLLP)" — **HIGH**
+##### T-235 · [I] Sensitive data leaves a trust boundary on "HL7 v2 query / result (MLLP)" — **HIGH** · in E4-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -4705,11 +4847,11 @@ Path: Crosses TB-1, TB-2 via E4 (DF-4, external attack surface)
 - Mask, tokenise or redact fields the far side does not need.
 - Record the transfer, and confirm the receiving side's controls contractually and technically.
 
-### Forged-reading injection (Data flow)
+#### Forged-reading injection (Data flow)
 
 _With the leaked cred: WRITE glucose/# (forge 'IN_RANGE') and READ cgm/service/# (flag). READ glucose/# denied._
 
-#### T-259 · [T] Traffic on "Forged-reading injection" can be altered in transit — **CRITICAL**
+##### T-259 · [T] Traffic on "Forged-reading injection" can be altered in transit — **CRITICAL** · in E6-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-152)
 
@@ -4732,7 +4874,7 @@ Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-260 · [T] No end-to-end integrity on "Forged-reading injection" across a trust boundary — **CRITICAL**
+##### T-260 · [T] No end-to-end integrity on "Forged-reading injection" across a trust boundary — **CRITICAL** · in E6-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-153)
 
@@ -4755,7 +4897,7 @@ Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 - Validate signed tokens at the destination rather than trusting a header added by a proxy.
 - Re-authorise at the destination instead of assuming the gateway did it.
 
-#### T-265 · [T] Commands on "Forged-reading injection" can be captured and replayed — **CRITICAL**
+##### T-265 · [T] Commands on "Forged-reading injection" can be captured and replayed — **CRITICAL** · in E6-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-156)
 
@@ -4778,7 +4920,7 @@ Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 - Authenticate the counter along with the command, so it cannot be rewritten in transit.
 - Limit how long a session, and therefore a captured message, stays valid.
 
-#### T-266 · [T] Therapy parameters handled by Forged-reading injection can be altered without detection — **CRITICAL**
+##### T-266 · [T] Therapy parameters handled by Forged-reading injection can be altered without detection — **CRITICAL** · in E6-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-157)
 
@@ -4801,7 +4943,7 @@ Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 - Range-check every parameter against clinically safe limits at the device, independently of whatever sent it.
 - Cross-check the value actually being delivered against the value that was prescribed, and alarm on divergence.
 
-#### T-268 · [T] Alarm conditions or thresholds at Forged-reading injection can be tampered with — **CRITICAL**
+##### T-268 · [T] Alarm conditions or thresholds at Forged-reading injection can be tampered with — **CRITICAL** · in E6-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-159)
 
@@ -4825,7 +4967,7 @@ Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 - Restrict who can change alarm limits, and record every change with the identity that made it.
 - Annunciate locally at the device as well as remotely, so tampering with one path does not silence both.
 
-#### T-270 · [T] Clinical data at Forged-reading injection can be altered or substituted — **CRITICAL**
+##### T-270 · [T] Clinical data at Forged-reading injection can be altered or substituted — **CRITICAL** · in E6-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-161)
 
@@ -4848,7 +4990,7 @@ Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 - Sign results at the source; verify signatures before a result is used clinically.
 - Detect and flag stale data rather than displaying a last-known value as current.
 
-#### T-263 · [D] "Forged-reading injection" can be flooded — **CRITICAL**
+##### T-263 · [D] "Forged-reading injection" can be flooded — **CRITICAL** · in E6-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-154)
 
@@ -4871,7 +5013,7 @@ Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 - Set timeouts and retry budgets with backoff and jitter so retries do not amplify the flood.
 - Put a CDN or scrubbing service in front of internet-facing entry points.
 
-#### T-264 · [D] Availability of "Forged-reading injection" as a dependency — **CRITICAL**
+##### T-264 · [D] Availability of "Forged-reading injection" as a dependency — **CRITICAL** · in E6-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-155)
 
@@ -4894,7 +5036,7 @@ Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-#### T-267 · [D] Loss of Forged-reading injection removes control of therapy — **CRITICAL**
+##### T-267 · [D] Loss of Forged-reading injection removes control of therapy — **CRITICAL** · in E6-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-158)
 
@@ -4918,7 +5060,7 @@ Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 - Rate limit and prioritise control traffic ahead of telemetry, logging and updates.
 - Alarm on loss of control communication rather than failing silently.
 
-#### T-269 · [D] Alarm delivery through Forged-reading injection can be blocked, delayed or flooded — **CRITICAL**
+##### T-269 · [D] Alarm delivery through Forged-reading injection can be blocked, delayed or flooded — **CRITICAL** · in E6-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-160)
 
@@ -4942,7 +5084,7 @@ Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 - Fail loud: if the alarm path cannot be confirmed available, raise a local technical alarm.
 - Keep an independent local annunciation that does not depend on the network at all.
 
-#### T-271 · [D] Clinical data from Forged-reading injection may be unavailable when a decision has to be made — **CRITICAL**
+##### T-271 · [D] Clinical data from Forged-reading injection may be unavailable when a decision has to be made — **CRITICAL** · in E6-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-162)
 
@@ -4965,7 +5107,7 @@ Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 - Keep an independent, offline-capable copy of data needed for urgent care.
 - Cache the most recent values locally with an explicit staleness indicator.
 
-#### T-261 · [I] Data on "Forged-reading injection" is exposed in transit — **HIGH**
+##### T-261 · [I] Data on "Forged-reading injection" is exposed in transit — **HIGH** · in E6-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -4984,7 +5126,7 @@ Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-#### T-262 · [I] Sensitive data leaves a trust boundary on "Forged-reading injection" — **HIGH**
+##### T-262 · [I] Sensitive data leaves a trust boundary on "Forged-reading injection" — **HIGH** · in E6-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5003,11 +5145,11 @@ Path: Crosses TB-1, TB-2 via E6 (DF-10, external attack surface)
 - Mask, tokenise or redact fields the far side does not need.
 - Record the transfer, and confirm the receiving side's controls contractually and technically.
 
-### BLE advertisement (RF) (Data flow)
+#### BLE advertisement (RF) (Data flow)
 
 _Non-connectable broadcast of XOR-obfuscated manufacturer data (company id 0xFFFF)._
 
-#### T-279 · [T] Traffic on "BLE advertisement (RF)" can be altered in transit — **CRITICAL**
+##### T-279 · [T] Traffic on "BLE advertisement (RF)" can be altered in transit — **CRITICAL** · in C4-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-169)
 
@@ -5030,7 +5172,7 @@ Path: Crosses TB-1, TB-2 via DF-12
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-280 · [T] No end-to-end integrity on "BLE advertisement (RF)" across a trust boundary — **CRITICAL**
+##### T-280 · [T] No end-to-end integrity on "BLE advertisement (RF)" across a trust boundary — **CRITICAL** · in C4-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-170)
 
@@ -5053,7 +5195,7 @@ Path: Crosses TB-1, TB-2 via DF-12
 - Validate signed tokens at the destination rather than trusting a header added by a proxy.
 - Re-authorise at the destination instead of assuming the gateway did it.
 
-#### T-285 · [T] "BLE advertisement (RF)" relies on the security of the wireless link alone — **CRITICAL**
+##### T-285 · [T] "BLE advertisement (RF)" relies on the security of the wireless link alone — **CRITICAL** · in C4-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-173)
 
@@ -5076,7 +5218,7 @@ Path: Crosses TB-1, TB-2 via DF-12
 - Use the strongest pairing mode the protocol offers and refuse to fall back to a weaker one.
 - Reject connections the device has not been explicitly paired or provisioned for.
 
-#### T-286 · [T] Clinical data at BLE advertisement (RF) can be altered or substituted — **CRITICAL**
+##### T-286 · [T] Clinical data at BLE advertisement (RF) can be altered or substituted — **CRITICAL** · in C4-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-174)
 
@@ -5099,7 +5241,7 @@ Path: Crosses TB-1, TB-2 via DF-12
 - Sign results at the source; verify signatures before a result is used clinically.
 - Detect and flag stale data rather than displaying a last-known value as current.
 
-#### T-283 · [D] "BLE advertisement (RF)" can be flooded — **CRITICAL**
+##### T-283 · [D] "BLE advertisement (RF)" can be flooded — **CRITICAL** · in C4-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-171)
 
@@ -5122,7 +5264,7 @@ Path: Crosses TB-1, TB-2 via DF-12
 - Set timeouts and retry budgets with backoff and jitter so retries do not amplify the flood.
 - Put a CDN or scrubbing service in front of internet-facing entry points.
 
-#### T-284 · [D] Availability of "BLE advertisement (RF)" as a dependency — **CRITICAL**
+##### T-284 · [D] Availability of "BLE advertisement (RF)" as a dependency — **CRITICAL** · in C4-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-172)
 
@@ -5145,7 +5287,7 @@ Path: Crosses TB-1, TB-2 via DF-12
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-#### T-287 · [D] Clinical data from BLE advertisement (RF) may be unavailable when a decision has to be made — **CRITICAL**
+##### T-287 · [D] Clinical data from BLE advertisement (RF) may be unavailable when a decision has to be made — **CRITICAL** · in C4-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-175)
 
@@ -5168,7 +5310,7 @@ Path: Crosses TB-1, TB-2 via DF-12
 - Keep an independent, offline-capable copy of data needed for urgent care.
 - Cache the most recent values locally with an explicit staleness indicator.
 
-#### T-281 · [I] Data on "BLE advertisement (RF)" is exposed in transit — **HIGH**
+##### T-281 · [I] Data on "BLE advertisement (RF)" is exposed in transit — **HIGH** · in C4-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5187,7 +5329,7 @@ Path: Crosses TB-1, TB-2 via DF-12
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-#### T-282 · [I] Sensitive data leaves a trust boundary on "BLE advertisement (RF)" — **HIGH**
+##### T-282 · [I] Sensitive data leaves a trust boundary on "BLE advertisement (RF)" — **HIGH** · in C4-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5206,11 +5348,11 @@ Path: Crosses TB-1, TB-2 via DF-12
 - Mask, tokenise or redact fields the far side does not need.
 - Record the transfer, and confirm the receiving side's controls contractually and technically.
 
-### Bedside annunciation (Data flow)
+#### Bedside annunciation (Data flow)
 
 _What the clinician actually sees and hears at the bedside: current glucose, trend, and the hypo / hyper alarm._
 
-#### T-333 · [T] Traffic on "Bedside annunciation" can be altered in transit — **CRITICAL**
+##### T-333 · [T] Traffic on "Bedside annunciation" can be altered in transit — **CRITICAL** · in C6-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-182)
 
@@ -5233,7 +5375,7 @@ Path: Crosses TB-1, TB-2 via DF-20
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-334 · [T] No end-to-end integrity on "Bedside annunciation" across a trust boundary — **CRITICAL**
+##### T-334 · [T] No end-to-end integrity on "Bedside annunciation" across a trust boundary — **CRITICAL** · in C6-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-183)
 
@@ -5256,7 +5398,7 @@ Path: Crosses TB-1, TB-2 via DF-20
 - Validate signed tokens at the destination rather than trusting a header added by a proxy.
 - Re-authorise at the destination instead of assuming the gateway did it.
 
-#### T-340 · [T] Alarm conditions or thresholds at Bedside annunciation can be tampered with — **CRITICAL**
+##### T-340 · [T] Alarm conditions or thresholds at Bedside annunciation can be tampered with — **CRITICAL** · in C6-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-186)
 
@@ -5280,7 +5422,7 @@ Path: Crosses TB-1, TB-2 via DF-20
 - Restrict who can change alarm limits, and record every change with the identity that made it.
 - Annunciate locally at the device as well as remotely, so tampering with one path does not silence both.
 
-#### T-342 · [T] Clinical data at Bedside annunciation can be altered or substituted — **CRITICAL**
+##### T-342 · [T] Clinical data at Bedside annunciation can be altered or substituted — **CRITICAL** · in C6-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-188)
 
@@ -5303,7 +5445,7 @@ Path: Crosses TB-1, TB-2 via DF-20
 - Sign results at the source; verify signatures before a result is used clinically.
 - Detect and flag stale data rather than displaying a last-known value as current.
 
-#### T-338 · [D] "Bedside annunciation" can be flooded — **CRITICAL**
+##### T-338 · [D] "Bedside annunciation" can be flooded — **CRITICAL** · in C6-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-184)
 
@@ -5326,7 +5468,7 @@ Path: Crosses TB-1, TB-2 via DF-20
 - Set timeouts and retry budgets with backoff and jitter so retries do not amplify the flood.
 - Put a CDN or scrubbing service in front of internet-facing entry points.
 
-#### T-339 · [D] Availability of "Bedside annunciation" as a dependency — **CRITICAL**
+##### T-339 · [D] Availability of "Bedside annunciation" as a dependency — **CRITICAL** · in C6-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-185)
 
@@ -5349,7 +5491,7 @@ Path: Crosses TB-1, TB-2 via DF-20
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-#### T-341 · [D] Alarm delivery through Bedside annunciation can be blocked, delayed or flooded — **CRITICAL**
+##### T-341 · [D] Alarm delivery through Bedside annunciation can be blocked, delayed or flooded — **CRITICAL** · in C6-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-187)
 
@@ -5373,7 +5515,7 @@ Path: Crosses TB-1, TB-2 via DF-20
 - Fail loud: if the alarm path cannot be confirmed available, raise a local technical alarm.
 - Keep an independent local annunciation that does not depend on the network at all.
 
-#### T-343 · [D] Clinical data from Bedside annunciation may be unavailable when a decision has to be made — **CRITICAL**
+##### T-343 · [D] Clinical data from Bedside annunciation may be unavailable when a decision has to be made — **CRITICAL** · in C6-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-189)
 
@@ -5396,7 +5538,7 @@ Path: Crosses TB-1, TB-2 via DF-20
 - Keep an independent, offline-capable copy of data needed for urgent care.
 - Cache the most recent values locally with an explicit staleness indicator.
 
-#### T-335 · [I] Data on "Bedside annunciation" is exposed in transit — **HIGH**
+##### T-335 · [I] Data on "Bedside annunciation" is exposed in transit — **HIGH** · in C6-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5415,7 +5557,7 @@ Path: Crosses TB-1, TB-2 via DF-20
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-#### T-336 · [I] Sensitive data leaves a trust boundary on "Bedside annunciation" — **HIGH**
+##### T-336 · [I] Sensitive data leaves a trust boundary on "Bedside annunciation" — **HIGH** · in C6-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5434,7 +5576,7 @@ Path: Crosses TB-1, TB-2 via DF-20
 - Mask, tokenise or redact fields the far side does not need.
 - Record the transfer, and confirm the receiving side's controls contractually and technically.
 
-#### T-337 · [I] Sensitive data moved by file share or physical transfer — **HIGH**
+##### T-337 · [I] Sensitive data moved by file share or physical transfer — **HIGH** · in C6-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5453,11 +5595,11 @@ Path: Crosses TB-1, TB-2 via DF-20
 - Encrypt media and files at rest, and track custody.
 - Set an expiry on the copy and verify deletion.
 
-### Paired HID input (Data flow)
+#### Paired HID input (Data flow)
 
 _A Bluetooth keyboard paired from outside the bay types into the kiosk session exactly as the bedside user would._
 
-#### T-344 · [T] Traffic on "Paired HID input" can be altered in transit — **CRITICAL**
+##### T-344 · [T] Traffic on "Paired HID input" can be altered in transit — **CRITICAL** · in E13-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-190)
 
@@ -5480,7 +5622,7 @@ Path: Travels on E13 (DF-21, internal attack surface)
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-347 · [T] Commands on "Paired HID input" can be captured and replayed — **CRITICAL**
+##### T-347 · [T] Commands on "Paired HID input" can be captured and replayed — **CRITICAL** · in E13-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-192)
 
@@ -5503,7 +5645,7 @@ Path: Travels on E13 (DF-21, internal attack surface)
 - Authenticate the counter along with the command, so it cannot be rewritten in transit.
 - Limit how long a session, and therefore a captured message, stays valid.
 
-#### T-348 · [T] "Paired HID input" relies on the security of the wireless link alone — **CRITICAL**
+##### T-348 · [T] "Paired HID input" relies on the security of the wireless link alone — **CRITICAL** · in E13-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-193)
 
@@ -5526,7 +5668,7 @@ Path: Travels on E13 (DF-21, internal attack surface)
 - Use the strongest pairing mode the protocol offers and refuse to fall back to a weaker one.
 - Reject connections the device has not been explicitly paired or provisioned for.
 
-#### T-349 · [T] Alarm conditions or thresholds at Paired HID input can be tampered with — **CRITICAL**
+##### T-349 · [T] Alarm conditions or thresholds at Paired HID input can be tampered with — **CRITICAL** · in E13-T
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-194)
 
@@ -5550,7 +5692,7 @@ Path: Travels on E13 (DF-21, internal attack surface)
 - Restrict who can change alarm limits, and record every change with the identity that made it.
 - Annunciate locally at the device as well as remotely, so tampering with one path does not silence both.
 
-#### T-346 · [D] Availability of "Paired HID input" as a dependency — **CRITICAL**
+##### T-346 · [D] Availability of "Paired HID input" as a dependency — **CRITICAL** · in E13-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-191)
 
@@ -5573,7 +5715,7 @@ Path: Travels on E13 (DF-21, internal attack surface)
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-#### T-350 · [D] Alarm delivery through Paired HID input can be blocked, delayed or flooded — **CRITICAL**
+##### T-350 · [D] Alarm delivery through Paired HID input can be blocked, delayed or flooded — **CRITICAL** · in E13-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-195)
 
@@ -5597,7 +5739,7 @@ Path: Travels on E13 (DF-21, internal attack surface)
 - Fail loud: if the alarm path cannot be confirmed available, raise a local technical alarm.
 - Keep an independent local annunciation that does not depend on the network at all.
 
-#### T-351 · [D] Loss of Paired HID input delays or prevents care — **CRITICAL**
+##### T-351 · [D] Loss of Paired HID input delays or prevents care — **CRITICAL** · in E13-D
 
 Exploitability **H** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-196)
 
@@ -5620,7 +5762,7 @@ Path: Travels on E13 (DF-21, internal attack surface)
 - Provide a documented, rehearsed manual fallback that does not depend on the compromised system.
 - Segment the device network so an outage elsewhere in the hospital cannot take clinical care down with it.
 
-#### T-345 · [I] Data on "Paired HID input" is exposed in transit — **HIGH**
+##### T-345 · [I] Data on "Paired HID input" is exposed in transit — **HIGH** · in E13-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5639,11 +5781,11 @@ Path: Travels on E13 (DF-21, internal attack surface)
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-### Unauthenticated network client (Entity)
+#### Unauthenticated network client (Entity)
 
 _Any device on the lab LAN, and the student's Kali box. Anonymous until it defeats a control._
 
-#### T-01 · [S] No proof of identity for Unauthenticated network client — **HIGH**
+##### T-01 · [S] No proof of identity for Unauthenticated network client — **HIGH**
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5662,7 +5804,7 @@ Path: Reached through E1, E6, E7, E8
 - Prefer federated identity (OIDC/SAML) or client certificates over hand-rolled schemes.
 - Bind the session to the authenticated identity and re-check it on every request, not just at login.
 
-#### T-02 · [R] Actions by Unauthenticated network client are not attributable — **MEDIUM**
+##### T-02 · [R] Actions by Unauthenticated network client are not attributable — **MEDIUM**
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -5681,7 +5823,7 @@ Path: Reached through E1, E6, E7, E8
 - Ship logs to append-only storage the actor cannot edit, and set a retention period that matches your obligations.
 - Synchronise clocks (NTP) so events can be correlated across systems.
 
-#### T-03 · [R] Anonymous actor touches sensitive data — **MEDIUM**
+##### T-03 · [R] Anonymous actor touches sensitive data — **MEDIUM**
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -5699,11 +5841,11 @@ Path: Reached through E1, E6, E7, E8
 - Require identification before sensitive data is reached, even if the rest of the flow stays anonymous.
 - If anonymity is a requirement, minimise what sensitive data is exposed on the anonymous path.
 
-### Hospital LIS / EHR interface (Entity)
+#### Hospital LIS / EHR interface (Entity)
 
 _Upstream clinical system that queries the CGM over HL7 v2 (MLLP) for glucose results._
 
-#### T-06 · [S] No proof of identity for Hospital LIS / EHR interface — **HIGH**
+##### T-06 · [S] No proof of identity for Hospital LIS / EHR interface — **HIGH** · in E4-S
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5722,7 +5864,7 @@ Path: Reached through E4
 - Prefer federated identity (OIDC/SAML) or client certificates over hand-rolled schemes.
 - Bind the session to the authenticated identity and re-check it on every request, not just at login.
 
-#### T-07 · [R] Actions by Hospital LIS / EHR interface are not attributable — **MEDIUM**
+##### T-07 · [R] Actions by Hospital LIS / EHR interface are not attributable — **MEDIUM** · in E4-R
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -5741,11 +5883,11 @@ Path: Reached through E4
 - Ship logs to append-only storage the actor cannot edit, and set a retention period that matches your obligations.
 - Synchronise clocks (NTP) so events can be correlated across systems.
 
-### Host shell (biomed via SSH) (Process)
+#### Host shell (biomed via SSH) (Process)
 
 _SSH foothold + local privilege escalation to root. Surface 9._
 
-#### T-87 · [S] Clients cannot verify they are talking to the real Host shell (biomed via SSH) — **HIGH**
+##### T-87 · [S] Clients cannot verify they are talking to the real Host shell (biomed via SSH) — **HIGH** · in E8-S, E9-S
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5766,7 +5908,7 @@ Path: Reached through E8, E9
 - Use mutual TLS or a service mesh identity for internal callers.
 - Protect the name resolution path (DNSSEC, static service discovery, no user-controlled hostnames).
 
-#### T-88 · [T] Untrusted input reaches Host shell (biomed via SSH) without strict validation — **HIGH**
+##### T-88 · [T] Untrusted input reaches Host shell (biomed via SSH) without strict validation — **HIGH** · in E8-T, E9-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5787,7 +5929,7 @@ Path: Reached through E8, E9
 - Use parameterised queries and safe APIs instead of building strings for SQL, shell or templates.
 - Encode output for the context it lands in, and re-validate on the server even if the client already did.
 
-#### T-89 · [T] Integrity of the code and configuration of Host shell (biomed via SSH) — **HIGH**
+##### T-89 · [T] Integrity of the code and configuration of Host shell (biomed via SSH) — **HIGH** · in E8-T, E9-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5808,7 +5950,7 @@ Path: Reached through E8, E9
 - Sign build artefacts and verify signatures at deploy time; keep an immutable, reproducible image.
 - Treat configuration as code with review and integrity checks; restrict who can deploy.
 
-#### T-95 · [T] Updates to Host shell (biomed via SSH) are installed without cryptographic authentication — **HIGH**
+##### T-95 · [T] Updates to Host shell (biomed via SSH) are installed without cryptographic authentication — **HIGH** · in E8-T, E9-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5829,7 +5971,7 @@ Path: Reached through E8, E9
 - Sign the version number and metadata along with the image, so an old vulnerable release cannot be presented as new.
 - Require an authenticated, authorised user or server before an update is offered at all.
 
-#### T-96 · [T] Third-party software in Host shell (biomed via SSH) is not traced to an SBOM — **HIGH**
+##### T-96 · [T] Third-party software in Host shell (biomed via SSH) is not traced to an SBOM — **HIGH** · in E8-T, E9-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5850,7 +5992,7 @@ Path: Reached through E8, E9
 - Record each component's level of support and end-of-support date alongside it.
 - Monitor the SBOM against vulnerability sources, including the CISA Known Exploited Vulnerabilities catalogue.
 
-#### T-91 · [I] Weak authorisation over sensitive data in Host shell (biomed via SSH) — **HIGH**
+##### T-91 · [I] Weak authorisation over sensitive data in Host shell (biomed via SSH) — **HIGH** · in E8-I, E9-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5871,7 +6013,7 @@ Path: Reached through E8, E9
 - Check object-level ownership, not just that the caller is logged in.
 - Cover the negative cases in tests: another tenant's id, a guessed id, a removed role.
 
-#### T-92 · [I] Leakage through errors, responses and telemetry from Host shell (biomed via SSH) — **HIGH**
+##### T-92 · [I] Leakage through errors, responses and telemetry from Host shell (biomed via SSH) — **HIGH** · in E8-I, E9-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5892,7 +6034,7 @@ Path: Reached through E8, E9
 - Disable debug endpoints and directory listings in production.
 - Return only the fields the caller needs; do not filter sensitive fields in the client.
 
-#### T-97 · [I] A secret held by Host shell (biomed via SSH) is the same on every device — **HIGH**
+##### T-97 · [I] A secret held by Host shell (biomed via SSH) is the same on every device — **HIGH** · in E8-I, E9-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5915,7 +6057,7 @@ Path: Reached through E8, E9
 
 **Risk treatment:** Transferred to the user (disclosed in labeling) — residual **HIGH** (above the acceptance threshold) — Rationale: Operators are told to change the SSH password at commissioning. Nothing enforces it, so the risk stays with every site that does not.
 
-#### T-93 · [D] Host shell (biomed via SSH) has no protection against resource exhaustion — **HIGH**
+##### T-93 · [D] Host shell (biomed via SSH) has no protection against resource exhaustion — **HIGH** · in E8-D, E9-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5936,7 +6078,7 @@ Path: Reached through E8, E9
 - Bound request sizes, page sizes, recursion and query cost.
 - Fail fast with circuit breakers and shed load rather than queueing indefinitely.
 
-#### T-94 · [E] Coarse authorisation in Host shell (biomed via SSH) — **HIGH**
+##### T-94 · [E] Coarse authorisation in Host shell (biomed via SSH) — **HIGH** · in E8-E, E9-E
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5957,7 +6099,7 @@ Path: Reached through E8, E9
 - Deny by default so a new route is unreachable until it is explicitly authorised.
 - Test horizontal (another user's object) and vertical (an admin function) escalation explicitly.
 
-#### T-373 · [E] Service access over "SSH foothold" into Host shell (biomed via SSH) lacks strong authentication — **HIGH**
+##### T-373 · [E] Service access over "SSH foothold" into Host shell (biomed via SSH) lacks strong authentication — **HIGH** · in E8-E
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -5980,7 +6122,7 @@ Path: Crosses TB-1, TB-3 via E8 (DF-14, external attack surface)
 - Issue service credentials per person and per device, time-limited, and revoke them when no longer needed.
 - Log every service session and make an open one visible at the device.
 
-#### T-90 · [R] Host shell (biomed via SSH) keeps no security audit trail — **MEDIUM**
+##### T-90 · [R] Host shell (biomed via SSH) keeps no security audit trail — **MEDIUM** · in E8-R, E9-R
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -6001,11 +6143,11 @@ Path: Reached through E8, E9
 - Record who, what, when, from where, and the outcome - and never the secret or the sensitive payload itself.
 - Forward logs off the host to storage the process cannot rewrite.
 
-### Visitor at the bedside (Entity)
+#### Visitor at the bedside (Entity)
 
 _A visitor, a patient, a cleaner or a contractor: unauthenticated, unsupervised, and alone with the device for minutes at a time._
 
-#### T-146 · [S] No proof of identity for Visitor at the bedside — **HIGH**
+##### T-146 · [S] No proof of identity for Visitor at the bedside — **HIGH**
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6024,7 +6166,7 @@ Path: Reached through E10, E11, E12
 - Prefer federated identity (OIDC/SAML) or client certificates over hand-rolled schemes.
 - Bind the session to the authenticated identity and re-check it on every request, not just at login.
 
-#### T-147 · [R] Actions by Visitor at the bedside are not attributable — **MEDIUM**
+##### T-147 · [R] Actions by Visitor at the bedside are not attributable — **MEDIUM**
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -6043,7 +6185,7 @@ Path: Reached through E10, E11, E12
 - Ship logs to append-only storage the actor cannot edit, and set a retention period that matches your obligations.
 - Synchronise clocks (NTP) so events can be correlated across systems.
 
-#### T-148 · [R] Anonymous actor touches sensitive data — **MEDIUM**
+##### T-148 · [R] Anonymous actor touches sensitive data — **MEDIUM**
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -6061,11 +6203,11 @@ Path: Reached through E10, E11, E12
 - Require identification before sensitive data is reached, even if the rest of the flow stays anonymous.
 - If anonymity is a requirement, minimise what sensitive data is exposed on the anonymous path.
 
-### Device config (cgm.conf) (Data store)
+#### Device config (cgm.conf) (Data store)
 
 _Holds the MQTT credentials, the device serial (BLE key) and a maintenance token. World-readable, one dir above the report root. Surface 3._
 
-#### T-107 · [T] Modification of Device config (cgm.conf) would go unnoticed — **HIGH**
+##### T-107 · [T] Modification of Device config (cgm.conf) would go unnoticed — **HIGH** · in E5-T, E14-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6084,7 +6226,7 @@ Path: Reached through E5, E14
 - Keep a separate change history rather than updating rows in place for critical records.
 - Alert on direct writes that bypass the application path.
 
-#### T-108 · [T] Unrestricted write access to Device config (cgm.conf) — **HIGH**
+##### T-108 · [T] Unrestricted write access to Device config (cgm.conf) — **HIGH** · in E5-T, E14-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6103,7 +6245,7 @@ Path: Reached through E5, E14
 - Separate read-only and read-write credentials; keep schema-change rights out of the application account.
 - Restrict network access to the store to the components that legitimately use it.
 
-#### T-111 · [I] Sensitive data stored unencrypted in Device config (cgm.conf) — **HIGH**
+##### T-111 · [I] Sensitive data stored unencrypted in Device config (cgm.conf) — **HIGH** · in E5-I, E14-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6122,7 +6264,7 @@ Path: Reached through E5, E14
 - Encrypt sensitive fields individually so a database dump alone is not enough.
 - Cover snapshots, replicas and backups with the same protection.
 
-#### T-112 · [I] Weak access control on Device config (cgm.conf) — **HIGH**
+##### T-112 · [I] Weak access control on Device config (cgm.conf) — **HIGH** · in E5-I, E14-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6141,7 +6283,7 @@ Path: Reached through E5, E14
 - Deny public network access by default; require private networking or an explicit allow-list.
 - Check object-storage buckets and shares for anonymous or over-broad grants.
 
-#### T-115 · [I] Sensitive data in Device config (cgm.conf) outlives the device's time in service — **HIGH**
+##### T-115 · [I] Sensitive data in Device config (cgm.conf) outlives the device's time in service — **HIGH** · in E5-I, E14-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6160,7 +6302,7 @@ Path: Reached through E5, E14
 - Encrypt with a key that can be destroyed, so erasure does not depend on overwriting every block.
 - Revoke the device's identity and credentials on the server side when it leaves service.
 
-#### T-113 · [D] Loss of Device config (cgm.conf) may be unrecoverable — **HIGH**
+##### T-113 · [D] Loss of Device config (cgm.conf) may be unrecoverable — **HIGH** · in E5-D, E14-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6179,7 +6321,7 @@ Path: Reached through E5, E14
 - Restore-test on a schedule and record the achieved recovery time.
 - Enable soft delete / versioning and require approval for bulk deletes.
 
-#### T-114 · [D] Resource exhaustion against Device config (cgm.conf) — **HIGH**
+##### T-114 · [D] Resource exhaustion against Device config (cgm.conf) — **HIGH** · in E5-D, E14-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6197,7 +6339,7 @@ Path: Reached through E5, E14
 - Set quotas, growth alerts and retention/archival policies.
 - Bound query cost and result size; add timeouts and connection limits.
 
-#### T-109 · [R] No access log for Device config (cgm.conf) — **MEDIUM**
+##### T-109 · [R] No access log for Device config (cgm.conf) — **MEDIUM** · in E5-R, E14-R
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -6215,7 +6357,7 @@ Path: Reached through E5, E14
 - Enable native database or object-store audit logging for reads as well as writes.
 - Send audit records to a separate account or system so the same compromise cannot erase them.
 
-#### T-110 · [R] Regulated records in Device config (cgm.conf) without a full audit trail — **MEDIUM**
+##### T-110 · [R] Regulated records in Device config (cgm.conf) without a full audit trail — **MEDIUM** · in E5-R, E14-R
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -6234,11 +6376,11 @@ Path: Reached through E5, E14
 - Review audit trails routinely rather than only after an incident.
 - Map the retention period to the regulation that applies (e.g. HIPAA, GDPR).
 
-### Root filesystem / sudoers (/etc/sudoers.d, /root) (Data store)
+#### Root filesystem / sudoers (/etc/sudoers.d, /root) (Data store)
 
 _The NOPASSWD sudoers drop-in and /root/flag.txt (mode 600). Surface 9._
 
-#### T-128 · [T] Modification of Root filesystem / sudoers (/etc/sudoers.d, /root) would go unnoticed — **HIGH**
+##### T-128 · [T] Modification of Root filesystem / sudoers (/etc/sudoers.d, /root) would go unnoticed — **HIGH** · in E9-T, E15-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6257,7 +6399,7 @@ Path: Reached through E9, E15
 - Keep a separate change history rather than updating rows in place for critical records.
 - Alert on direct writes that bypass the application path.
 
-#### T-129 · [T] Unrestricted write access to Root filesystem / sudoers (/etc/sudoers.d, /root) — **HIGH**
+##### T-129 · [T] Unrestricted write access to Root filesystem / sudoers (/etc/sudoers.d, /root) — **HIGH** · in E9-T, E15-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6276,7 +6418,7 @@ Path: Reached through E9, E15
 - Separate read-only and read-write credentials; keep schema-change rights out of the application account.
 - Restrict network access to the store to the components that legitimately use it.
 
-#### T-131 · [I] Sensitive data stored unencrypted in Root filesystem / sudoers (/etc/sudoers.d, /root) — **HIGH**
+##### T-131 · [I] Sensitive data stored unencrypted in Root filesystem / sudoers (/etc/sudoers.d, /root) — **HIGH** · in E9-I, E15-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6295,7 +6437,7 @@ Path: Reached through E9, E15
 - Encrypt sensitive fields individually so a database dump alone is not enough.
 - Cover snapshots, replicas and backups with the same protection.
 
-#### T-132 · [I] Weak access control on Root filesystem / sudoers (/etc/sudoers.d, /root) — **HIGH**
+##### T-132 · [I] Weak access control on Root filesystem / sudoers (/etc/sudoers.d, /root) — **HIGH** · in E9-I, E15-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6314,7 +6456,7 @@ Path: Reached through E9, E15
 - Deny public network access by default; require private networking or an explicit allow-list.
 - Check object-storage buckets and shares for anonymous or over-broad grants.
 
-#### T-135 · [I] Sensitive data in Root filesystem / sudoers (/etc/sudoers.d, /root) outlives the device's time in service — **HIGH**
+##### T-135 · [I] Sensitive data in Root filesystem / sudoers (/etc/sudoers.d, /root) outlives the device's time in service — **HIGH** · in E9-I, E15-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6333,7 +6475,7 @@ Path: Reached through E9, E15
 - Encrypt with a key that can be destroyed, so erasure does not depend on overwriting every block.
 - Revoke the device's identity and credentials on the server side when it leaves service.
 
-#### T-133 · [D] Loss of Root filesystem / sudoers (/etc/sudoers.d, /root) may be unrecoverable — **HIGH**
+##### T-133 · [D] Loss of Root filesystem / sudoers (/etc/sudoers.d, /root) may be unrecoverable — **HIGH** · in E9-D, E15-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6352,7 +6494,7 @@ Path: Reached through E9, E15
 - Restore-test on a schedule and record the achieved recovery time.
 - Enable soft delete / versioning and require approval for bulk deletes.
 
-#### T-134 · [D] Resource exhaustion against Root filesystem / sudoers (/etc/sudoers.d, /root) — **HIGH**
+##### T-134 · [D] Resource exhaustion against Root filesystem / sudoers (/etc/sudoers.d, /root) — **HIGH** · in E9-D, E15-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6370,7 +6512,7 @@ Path: Reached through E9, E15
 - Set quotas, growth alerts and retention/archival policies.
 - Bound query cost and result size; add timeouts and connection limits.
 
-#### T-130 · [R] No access log for Root filesystem / sudoers (/etc/sudoers.d, /root) — **MEDIUM**
+##### T-130 · [R] No access log for Root filesystem / sudoers (/etc/sudoers.d, /root) — **MEDIUM** · in E9-R, E15-R
 
 Exploitability **H** × security impact **L** · Safety hand-off: **No**
 
@@ -6388,11 +6530,11 @@ Path: Reached through E9, E15
 - Enable native database or object-store audit logging for reads as well as writes.
 - Send audit records to a separate account or system so the same compromise cannot erase them.
 
-### HTTP attack surface (Data flow)
+#### HTTP attack surface (Data flow)
 
 _SQLi login, cookie forgery + IDOR, path traversal, rate-limit bypass, kiosk unlock._
 
-#### T-205 · [T] Traffic on "HTTP attack surface" can be altered in transit — **HIGH**
+##### T-205 · [T] Traffic on "HTTP attack surface" can be altered in transit — **HIGH** · in E1-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6411,7 +6553,7 @@ Path: Crosses TB-1, TB-2 via E1 (DF-1, external attack surface)
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-206 · [T] No end-to-end integrity on "HTTP attack surface" across a trust boundary — **HIGH**
+##### T-206 · [T] No end-to-end integrity on "HTTP attack surface" across a trust boundary — **HIGH** · in E1-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6430,7 +6572,7 @@ Path: Crosses TB-1, TB-2 via E1 (DF-1, external attack surface)
 - Validate signed tokens at the destination rather than trusting a header added by a proxy.
 - Re-authorise at the destination instead of assuming the gateway did it.
 
-#### T-211 · [T] Commands on "HTTP attack surface" can be captured and replayed — **HIGH**
+##### T-211 · [T] Commands on "HTTP attack surface" can be captured and replayed — **HIGH** · in E1-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6449,7 +6591,7 @@ Path: Crosses TB-1, TB-2 via E1 (DF-1, external attack surface)
 - Authenticate the counter along with the command, so it cannot be rewritten in transit.
 - Limit how long a session, and therefore a captured message, stays valid.
 
-#### T-207 · [I] Data on "HTTP attack surface" is exposed in transit — **HIGH**
+##### T-207 · [I] Data on "HTTP attack surface" is exposed in transit — **HIGH** · in E1-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6468,7 +6610,7 @@ Path: Crosses TB-1, TB-2 via E1 (DF-1, external attack surface)
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-#### T-208 · [I] Sensitive data leaves a trust boundary on "HTTP attack surface" — **HIGH**
+##### T-208 · [I] Sensitive data leaves a trust boundary on "HTTP attack surface" — **HIGH** · in E1-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6487,7 +6629,7 @@ Path: Crosses TB-1, TB-2 via E1 (DF-1, external attack surface)
 - Mask, tokenise or redact fields the far side does not need.
 - Record the transfer, and confirm the receiving side's controls contractually and technically.
 
-#### T-209 · [D] "HTTP attack surface" can be flooded — **HIGH**
+##### T-209 · [D] "HTTP attack surface" can be flooded — **HIGH** · in E1-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6506,7 +6648,7 @@ Path: Crosses TB-1, TB-2 via E1 (DF-1, external attack surface)
 - Set timeouts and retry budgets with backoff and jitter so retries do not amplify the flood.
 - Put a CDN or scrubbing service in front of internet-facing entry points.
 
-#### T-210 · [D] Availability of "HTTP attack surface" as a dependency — **HIGH**
+##### T-210 · [D] Availability of "HTTP attack surface" as a dependency — **HIGH** · in E1-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6525,11 +6667,11 @@ Path: Crosses TB-1, TB-2 via E1 (DF-1, external attack surface)
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-### Diagnostic export / config read (Data flow)
+#### Diagnostic export / config read (Data flow)
 
 _/admin/export joins the filename with no containment -> traversal._
 
-#### T-243 · [T] Traffic on "Diagnostic export / config read" can be altered in transit — **HIGH**
+##### T-243 · [T] Traffic on "Diagnostic export / config read" can be altered in transit — **HIGH** · in E5-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6548,7 +6690,7 @@ Path: Travels on E5 (DF-6, internal attack surface)
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-244 · [I] Data on "Diagnostic export / config read" is exposed in transit — **HIGH**
+##### T-244 · [I] Data on "Diagnostic export / config read" is exposed in transit — **HIGH** · in E5-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6567,7 +6709,7 @@ Path: Travels on E5 (DF-6, internal attack surface)
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-#### T-245 · [D] Availability of "Diagnostic export / config read" as a dependency — **HIGH**
+##### T-245 · [D] Availability of "Diagnostic export / config read" as a dependency — **HIGH** · in E5-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6586,11 +6728,11 @@ Path: Travels on E5 (DF-6, internal attack surface)
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-### Rogue HL7 query (Data flow)
+#### Rogue HL7 query (Data flow)
 
 _Any HL7 speaker crafts a valid QRY^Q01 and receives PHI + serial._
 
-#### T-288 · [T] Traffic on "Rogue HL7 query" can be altered in transit — **HIGH**
+##### T-288 · [T] Traffic on "Rogue HL7 query" can be altered in transit — **HIGH** · in E7-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6609,7 +6751,7 @@ Path: Crosses TB-1, TB-2 via E7 (DF-13, external attack surface)
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-289 · [T] No end-to-end integrity on "Rogue HL7 query" across a trust boundary — **HIGH**
+##### T-289 · [T] No end-to-end integrity on "Rogue HL7 query" across a trust boundary — **HIGH** · in E7-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6628,7 +6770,7 @@ Path: Crosses TB-1, TB-2 via E7 (DF-13, external attack surface)
 - Validate signed tokens at the destination rather than trusting a header added by a proxy.
 - Re-authorise at the destination instead of assuming the gateway did it.
 
-#### T-290 · [I] Data on "Rogue HL7 query" is exposed in transit — **HIGH**
+##### T-290 · [I] Data on "Rogue HL7 query" is exposed in transit — **HIGH** · in E7-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6647,7 +6789,7 @@ Path: Crosses TB-1, TB-2 via E7 (DF-13, external attack surface)
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-#### T-291 · [I] Sensitive data leaves a trust boundary on "Rogue HL7 query" — **HIGH**
+##### T-291 · [I] Sensitive data leaves a trust boundary on "Rogue HL7 query" — **HIGH** · in E7-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6666,7 +6808,7 @@ Path: Crosses TB-1, TB-2 via E7 (DF-13, external attack surface)
 - Mask, tokenise or redact fields the far side does not need.
 - Record the transfer, and confirm the receiving side's controls contractually and technically.
 
-#### T-292 · [D] "Rogue HL7 query" can be flooded — **HIGH**
+##### T-292 · [D] "Rogue HL7 query" can be flooded — **HIGH** · in E7-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6685,7 +6827,7 @@ Path: Crosses TB-1, TB-2 via E7 (DF-13, external attack surface)
 - Set timeouts and retry budgets with backoff and jitter so retries do not amplify the flood.
 - Put a CDN or scrubbing service in front of internet-facing entry points.
 
-#### T-293 · [D] Availability of "Rogue HL7 query" as a dependency — **HIGH**
+##### T-293 · [D] Availability of "Rogue HL7 query" as a dependency — **HIGH** · in E7-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6704,11 +6846,11 @@ Path: Crosses TB-1, TB-2 via E7 (DF-13, external attack surface)
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-### SSH foothold (Data flow)
+#### SSH foothold (Data flow)
 
 _Password-auth SSH; biomed's password is dictionary-crackable._
 
-#### T-294 · [T] No end-to-end integrity on "SSH foothold" across a trust boundary — **HIGH**
+##### T-294 · [T] No end-to-end integrity on "SSH foothold" across a trust boundary — **HIGH** · in E8-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6727,7 +6869,7 @@ Path: Crosses TB-1, TB-3 via E8 (DF-14, external attack surface)
 - Validate signed tokens at the destination rather than trusting a header added by a proxy.
 - Re-authorise at the destination instead of assuming the gateway did it.
 
-#### T-298 · [T] Code delivered over "SSH foothold" is not authenticated end to end — **HIGH**
+##### T-298 · [T] Code delivered over "SSH foothold" is not authenticated end to end — **HIGH** · in E8-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6746,7 +6888,7 @@ Path: Crosses TB-1, TB-3 via E8 (DF-14, external attack surface)
 - Treat the delivery path as untrusted from the update server to the device: transport security is an addition, not the control.
 - Define what the receiver does when a transfer is interrupted or a signature fails, and test it.
 
-#### T-295 · [I] Sensitive data leaves a trust boundary on "SSH foothold" — **HIGH**
+##### T-295 · [I] Sensitive data leaves a trust boundary on "SSH foothold" — **HIGH** · in E8-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6765,7 +6907,7 @@ Path: Crosses TB-1, TB-3 via E8 (DF-14, external attack surface)
 - Mask, tokenise or redact fields the far side does not need.
 - Record the transfer, and confirm the receiving side's controls contractually and technically.
 
-#### T-296 · [D] "SSH foothold" can be flooded — **HIGH**
+##### T-296 · [D] "SSH foothold" can be flooded — **HIGH** · in E8-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6784,7 +6926,7 @@ Path: Crosses TB-1, TB-3 via E8 (DF-14, external attack surface)
 - Set timeouts and retry budgets with backoff and jitter so retries do not amplify the flood.
 - Put a CDN or scrubbing service in front of internet-facing entry points.
 
-#### T-297 · [D] Availability of "SSH foothold" as a dependency — **HIGH**
+##### T-297 · [D] Availability of "SSH foothold" as a dependency — **HIGH** · in E8-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6803,11 +6945,11 @@ Path: Crosses TB-1, TB-3 via E8 (DF-14, external attack surface)
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-### Privilege escalation (Data flow)
+#### Privilege escalation (Data flow)
 
 _NOPASSWD sudo on /usr/bin/awk (GTFOBins) spawns a root shell._
 
-#### T-299 · [T] Traffic on "Privilege escalation" can be altered in transit — **HIGH**
+##### T-299 · [T] Traffic on "Privilege escalation" can be altered in transit — **HIGH** · in E9-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6826,7 +6968,7 @@ Path: Travels on E9 (DF-15, internal attack surface)
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-302 · [T] Code delivered over "Privilege escalation" is not authenticated end to end — **HIGH**
+##### T-302 · [T] Code delivered over "Privilege escalation" is not authenticated end to end — **HIGH** · in E9-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6845,7 +6987,7 @@ Path: Travels on E9 (DF-15, internal attack surface)
 - Treat the delivery path as untrusted from the update server to the device: transport security is an addition, not the control.
 - Define what the receiver does when a transfer is interrupted or a signature fails, and test it.
 
-#### T-300 · [I] Data on "Privilege escalation" is exposed in transit — **HIGH**
+##### T-300 · [I] Data on "Privilege escalation" is exposed in transit — **HIGH** · in E9-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6864,7 +7006,7 @@ Path: Travels on E9 (DF-15, internal attack surface)
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-#### T-301 · [D] Availability of "Privilege escalation" as a dependency — **HIGH**
+##### T-301 · [D] Availability of "Privilege escalation" as a dependency — **HIGH** · in E9-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6883,11 +7025,11 @@ Path: Travels on E9 (DF-15, internal attack surface)
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-### USB port access (Data flow)
+#### USB port access (Data flow)
 
 _BadUSB keystroke injection, auto-mounted mass storage, a bootable stick, and imaging the SD card off the device._
 
-#### T-303 · [T] Traffic on "USB port access" can be altered in transit — **HIGH**
+##### T-303 · [T] Traffic on "USB port access" can be altered in transit — **HIGH** · in E10-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6906,7 +7048,7 @@ Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-304 · [T] No end-to-end integrity on "USB port access" across a trust boundary — **HIGH**
+##### T-304 · [T] No end-to-end integrity on "USB port access" across a trust boundary — **HIGH** · in E10-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6925,7 +7067,7 @@ Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 - Validate signed tokens at the destination rather than trusting a header added by a proxy.
 - Re-authorise at the destination instead of assuming the gateway did it.
 
-#### T-310 · [T] Code delivered over "USB port access" is not authenticated end to end — **HIGH**
+##### T-310 · [T] Code delivered over "USB port access" is not authenticated end to end — **HIGH** · in E10-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6944,7 +7086,7 @@ Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 - Treat the delivery path as untrusted from the update server to the device: transport security is an addition, not the control.
 - Define what the receiver does when a transfer is interrupted or a signature fails, and test it.
 
-#### T-305 · [I] Data on "USB port access" is exposed in transit — **HIGH**
+##### T-305 · [I] Data on "USB port access" is exposed in transit — **HIGH** · in E10-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6963,7 +7105,7 @@ Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-#### T-306 · [I] Sensitive data leaves a trust boundary on "USB port access" — **HIGH**
+##### T-306 · [I] Sensitive data leaves a trust boundary on "USB port access" — **HIGH** · in E10-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -6982,7 +7124,7 @@ Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 - Mask, tokenise or redact fields the far side does not need.
 - Record the transfer, and confirm the receiving side's controls contractually and technically.
 
-#### T-307 · [I] Sensitive data moved by file share or physical transfer — **HIGH**
+##### T-307 · [I] Sensitive data moved by file share or physical transfer — **HIGH** · in E10-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7001,7 +7143,7 @@ Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 - Encrypt media and files at rest, and track custody.
 - Set an expiry on the copy and verify deletion.
 
-#### T-308 · [D] "USB port access" can be flooded — **HIGH**
+##### T-308 · [D] "USB port access" can be flooded — **HIGH** · in E10-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7020,7 +7162,7 @@ Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 - Set timeouts and retry budgets with backoff and jitter so retries do not amplify the flood.
 - Put a CDN or scrubbing service in front of internet-facing entry points.
 
-#### T-309 · [D] Availability of "USB port access" as a dependency — **HIGH**
+##### T-309 · [D] Availability of "USB port access" as a dependency — **HIGH** · in E10-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7039,11 +7181,11 @@ Path: Crosses TB-2, TB-4 via E10 (DF-16, external attack surface)
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-### Bluetooth pairing / GATT access (Data flow)
+#### Bluetooth pairing / GATT access (Data flow)
 
 _Just Works pairing of an HID keyboard, GATT enumeration of the advertiser, and RF flooding of the controller — all from outside the bay._
 
-#### T-311 · [T] Traffic on "Bluetooth pairing / GATT access" can be altered in transit — **HIGH**
+##### T-311 · [T] Traffic on "Bluetooth pairing / GATT access" can be altered in transit — **HIGH** · in E11-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7062,7 +7204,7 @@ Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-312 · [T] No end-to-end integrity on "Bluetooth pairing / GATT access" across a trust boundary — **HIGH**
+##### T-312 · [T] No end-to-end integrity on "Bluetooth pairing / GATT access" across a trust boundary — **HIGH** · in E11-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7081,7 +7223,7 @@ Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 - Validate signed tokens at the destination rather than trusting a header added by a proxy.
 - Re-authorise at the destination instead of assuming the gateway did it.
 
-#### T-317 · [T] Commands on "Bluetooth pairing / GATT access" can be captured and replayed — **HIGH**
+##### T-317 · [T] Commands on "Bluetooth pairing / GATT access" can be captured and replayed — **HIGH** · in E11-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7100,7 +7242,7 @@ Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 - Authenticate the counter along with the command, so it cannot be rewritten in transit.
 - Limit how long a session, and therefore a captured message, stays valid.
 
-#### T-318 · [T] "Bluetooth pairing / GATT access" relies on the security of the wireless link alone — **HIGH**
+##### T-318 · [T] "Bluetooth pairing / GATT access" relies on the security of the wireless link alone — **HIGH** · in E11-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7119,7 +7261,7 @@ Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 - Use the strongest pairing mode the protocol offers and refuse to fall back to a weaker one.
 - Reject connections the device has not been explicitly paired or provisioned for.
 
-#### T-313 · [I] Data on "Bluetooth pairing / GATT access" is exposed in transit — **HIGH**
+##### T-313 · [I] Data on "Bluetooth pairing / GATT access" is exposed in transit — **HIGH** · in E11-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7138,7 +7280,7 @@ Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-#### T-314 · [I] Sensitive data leaves a trust boundary on "Bluetooth pairing / GATT access" — **HIGH**
+##### T-314 · [I] Sensitive data leaves a trust boundary on "Bluetooth pairing / GATT access" — **HIGH** · in E11-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7157,7 +7299,7 @@ Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 - Mask, tokenise or redact fields the far side does not need.
 - Record the transfer, and confirm the receiving side's controls contractually and technically.
 
-#### T-315 · [D] "Bluetooth pairing / GATT access" can be flooded — **HIGH**
+##### T-315 · [D] "Bluetooth pairing / GATT access" can be flooded — **HIGH** · in E11-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7176,7 +7318,7 @@ Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 - Set timeouts and retry budgets with backoff and jitter so retries do not amplify the flood.
 - Put a CDN or scrubbing service in front of internet-facing entry points.
 
-#### T-316 · [D] Availability of "Bluetooth pairing / GATT access" as a dependency — **HIGH**
+##### T-316 · [D] Availability of "Bluetooth pairing / GATT access" as a dependency — **HIGH** · in E11-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7195,11 +7337,11 @@ Path: Crosses TB-2, TB-4 via E11 (DF-17, external attack surface)
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-### Unattended panel use (Data flow)
+#### Unattended panel use (Data flow)
 
 _Anyone in the bay can read the panel and drive it: kiosk PIN guessing, gesture escape to the browser, on-screen keyboard._
 
-#### T-319 · [T] Traffic on "Unattended panel use" can be altered in transit — **HIGH**
+##### T-319 · [T] Traffic on "Unattended panel use" can be altered in transit — **HIGH** · in E12-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7218,7 +7360,7 @@ Path: Crosses TB-2, TB-4 via E12 (DF-18, external attack surface)
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-320 · [T] No end-to-end integrity on "Unattended panel use" across a trust boundary — **HIGH**
+##### T-320 · [T] No end-to-end integrity on "Unattended panel use" across a trust boundary — **HIGH** · in E12-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7237,7 +7379,7 @@ Path: Crosses TB-2, TB-4 via E12 (DF-18, external attack surface)
 - Validate signed tokens at the destination rather than trusting a header added by a proxy.
 - Re-authorise at the destination instead of assuming the gateway did it.
 
-#### T-321 · [I] Data on "Unattended panel use" is exposed in transit — **HIGH**
+##### T-321 · [I] Data on "Unattended panel use" is exposed in transit — **HIGH** · in E12-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7256,7 +7398,7 @@ Path: Crosses TB-2, TB-4 via E12 (DF-18, external attack surface)
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-#### T-322 · [I] Sensitive data leaves a trust boundary on "Unattended panel use" — **HIGH**
+##### T-322 · [I] Sensitive data leaves a trust boundary on "Unattended panel use" — **HIGH** · in E12-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7275,7 +7417,7 @@ Path: Crosses TB-2, TB-4 via E12 (DF-18, external attack surface)
 - Mask, tokenise or redact fields the far side does not need.
 - Record the transfer, and confirm the receiving side's controls contractually and technically.
 
-#### T-323 · [I] Sensitive data moved by file share or physical transfer — **HIGH**
+##### T-323 · [I] Sensitive data moved by file share or physical transfer — **HIGH** · in E12-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7294,7 +7436,7 @@ Path: Crosses TB-2, TB-4 via E12 (DF-18, external attack surface)
 - Encrypt media and files at rest, and track custody.
 - Set an expiry on the copy and verify deletion.
 
-#### T-324 · [D] "Unattended panel use" can be flooded — **HIGH**
+##### T-324 · [D] "Unattended panel use" can be flooded — **HIGH** · in E12-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7313,7 +7455,7 @@ Path: Crosses TB-2, TB-4 via E12 (DF-18, external attack surface)
 - Set timeouts and retry budgets with backoff and jitter so retries do not amplify the flood.
 - Put a CDN or scrubbing service in front of internet-facing entry points.
 
-#### T-325 · [D] Availability of "Unattended panel use" as a dependency — **HIGH**
+##### T-325 · [D] Availability of "Unattended panel use" as a dependency — **HIGH** · in E12-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7332,11 +7474,11 @@ Path: Crosses TB-2, TB-4 via E12 (DF-18, external attack surface)
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-### Removable-media config copy (Data flow)
+#### Removable-media config copy (Data flow)
 
 _Diagnostic dumps written to a USB stick and config restored from one — the device serial and the MQTT credentials travel with them._
 
-#### T-352 · [T] Traffic on "Removable-media config copy" can be altered in transit — **HIGH**
+##### T-352 · [T] Traffic on "Removable-media config copy" can be altered in transit — **HIGH** · in E14-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7355,7 +7497,7 @@ Path: Travels on E14 (DF-22, internal attack surface)
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-353 · [I] Data on "Removable-media config copy" is exposed in transit — **HIGH**
+##### T-353 · [I] Data on "Removable-media config copy" is exposed in transit — **HIGH** · in E14-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7374,7 +7516,7 @@ Path: Travels on E14 (DF-22, internal attack surface)
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-#### T-354 · [I] Sensitive data moved by file share or physical transfer — **HIGH**
+##### T-354 · [I] Sensitive data moved by file share or physical transfer — **HIGH** · in E14-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7393,7 +7535,7 @@ Path: Travels on E14 (DF-22, internal attack surface)
 - Encrypt media and files at rest, and track custody.
 - Set an expiry on the copy and verify deletion.
 
-#### T-355 · [D] Availability of "Removable-media config copy" as a dependency — **HIGH**
+##### T-355 · [D] Availability of "Removable-media config copy" as a dependency — **HIGH** · in E14-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7412,11 +7554,11 @@ Path: Travels on E14 (DF-22, internal attack surface)
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-### Auto-mount + udev rule execution (Data flow)
+#### Auto-mount + udev rule execution (Data flow)
 
 _Mount helpers and udev rules run as root the moment a device enumerates, so removable media reaches the root filesystem without anyone logging in._
 
-#### T-356 · [T] Traffic on "Auto-mount + udev rule execution" can be altered in transit — **HIGH**
+##### T-356 · [T] Traffic on "Auto-mount + udev rule execution" can be altered in transit — **HIGH** · in E15-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7435,7 +7577,7 @@ Path: Crosses TB-2, TB-3 via E15 (DF-23, internal attack surface)
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-357 · [T] No end-to-end integrity on "Auto-mount + udev rule execution" across a trust boundary — **HIGH**
+##### T-357 · [T] No end-to-end integrity on "Auto-mount + udev rule execution" across a trust boundary — **HIGH** · in E15-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7454,7 +7596,7 @@ Path: Crosses TB-2, TB-3 via E15 (DF-23, internal attack surface)
 - Validate signed tokens at the destination rather than trusting a header added by a proxy.
 - Re-authorise at the destination instead of assuming the gateway did it.
 
-#### T-363 · [T] Code delivered over "Auto-mount + udev rule execution" is not authenticated end to end — **HIGH**
+##### T-363 · [T] Code delivered over "Auto-mount + udev rule execution" is not authenticated end to end — **HIGH** · in E15-T
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7473,7 +7615,7 @@ Path: Crosses TB-2, TB-3 via E15 (DF-23, internal attack surface)
 - Treat the delivery path as untrusted from the update server to the device: transport security is an addition, not the control.
 - Define what the receiver does when a transfer is interrupted or a signature fails, and test it.
 
-#### T-358 · [I] Data on "Auto-mount + udev rule execution" is exposed in transit — **HIGH**
+##### T-358 · [I] Data on "Auto-mount + udev rule execution" is exposed in transit — **HIGH** · in E15-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7492,7 +7634,7 @@ Path: Crosses TB-2, TB-3 via E15 (DF-23, internal attack surface)
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-#### T-359 · [I] Sensitive data leaves a trust boundary on "Auto-mount + udev rule execution" — **HIGH**
+##### T-359 · [I] Sensitive data leaves a trust boundary on "Auto-mount + udev rule execution" — **HIGH** · in E15-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7511,7 +7653,7 @@ Path: Crosses TB-2, TB-3 via E15 (DF-23, internal attack surface)
 - Mask, tokenise or redact fields the far side does not need.
 - Record the transfer, and confirm the receiving side's controls contractually and technically.
 
-#### T-360 · [I] Sensitive data moved by file share or physical transfer — **HIGH**
+##### T-360 · [I] Sensitive data moved by file share or physical transfer — **HIGH** · in E15-I
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7530,7 +7672,7 @@ Path: Crosses TB-2, TB-3 via E15 (DF-23, internal attack surface)
 - Encrypt media and files at rest, and track custody.
 - Set an expiry on the copy and verify deletion.
 
-#### T-361 · [D] "Auto-mount + udev rule execution" can be flooded — **HIGH**
+##### T-361 · [D] "Auto-mount + udev rule execution" can be flooded — **HIGH** · in E15-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7549,7 +7691,7 @@ Path: Crosses TB-2, TB-3 via E15 (DF-23, internal attack surface)
 - Set timeouts and retry budgets with backoff and jitter so retries do not amplify the flood.
 - Put a CDN or scrubbing service in front of internet-facing entry points.
 
-#### T-362 · [D] Availability of "Auto-mount + udev rule execution" as a dependency — **HIGH**
+##### T-362 · [D] Availability of "Auto-mount + udev rule execution" as a dependency — **HIGH** · in E15-D
 
 Exploitability **H** × security impact **M** · Safety hand-off: **No**
 
@@ -7568,11 +7710,11 @@ Path: Crosses TB-2, TB-3 via E15 (DF-23, internal attack surface)
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-### Clinician / caregiver (Entity)
+#### Clinician / caregiver (Entity)
 
 _Reads glucose and hypo/hyper alarms on the console and bedside kiosk, and acts on them._
 
-#### T-04 · [S] Single-factor credentials for a high-value identity — **HIGH**
+##### T-04 · [S] Single-factor credentials for a high-value identity — **HIGH** · in E2-S, E3-S
 
 Exploitability **M** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-001)
 
@@ -7596,7 +7738,7 @@ Path: Reached through E2, E3
 - Add credential-stuffing defences: breached-password checks, lockout or progressive delays.
 - Alert on logins from new devices, locations or impossible travel.
 
-#### T-05 · [R] Actions by Clinician / caregiver are not attributable — **LOW**
+##### T-05 · [R] Actions by Clinician / caregiver are not attributable — **LOW** · in E2-R, E3-R
 
 Exploitability **M** × security impact **L** · Safety hand-off: **No**
 
@@ -7615,11 +7757,11 @@ Path: Reached through E2, E3
 - Ship logs to append-only storage the actor cannot edit, and set a retention period that matches your obligations.
 - Synchronise clocks (NTP) so events can be correlated across systems.
 
-### CGM sensor + BLE gateway (Entity)
+#### CGM sensor + BLE gateway (Entity)
 
 _The wearable sensor front end that publishes legitimate glucose readings and alarm state onto glucose/#._
 
-#### T-136 · [S] Single-factor credentials for a high-value identity — **MEDIUM**
+##### T-136 · [S] Single-factor credentials for a high-value identity — **MEDIUM**
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-070)
 
@@ -7641,7 +7783,7 @@ _Authenticity, which includes integrity · Authentication_
 - Add credential-stuffing defences: breached-password checks, lockout or progressive delays.
 - Alert on logins from new devices, locations or impossible travel.
 
-#### T-137 · [R] Actions by CGM sensor + BLE gateway are not attributable — **LOW**
+##### T-137 · [R] Actions by CGM sensor + BLE gateway are not attributable — **LOW**
 
 Exploitability **L** × security impact **L** · Safety hand-off: **No**
 
@@ -7658,11 +7800,11 @@ _Authenticity, which includes integrity · Event detection and logging_
 - Ship logs to append-only storage the actor cannot edit, and set a retention period that matches your obligations.
 - Synchronise clocks (NTP) so events can be correlated across systems.
 
-### Glucose telemetry (MQTT glucose/#, retained) (Data store)
+#### Glucose telemetry (MQTT glucose/#, retained) (Data store)
 
 _Per-patient readings and alarm state. A forged retained message persists to later subscribers._
 
-#### T-116 · [T] Modification of Glucose telemetry (MQTT glucose/#, retained) would go unnoticed — **MEDIUM**
+##### T-116 · [T] Modification of Glucose telemetry (MQTT glucose/#, retained) would go unnoticed — **MEDIUM** · in C2-T
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-063)
 
@@ -7684,7 +7826,7 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 - Keep a separate change history rather than updating rows in place for critical records.
 - Alert on direct writes that bypass the application path.
 
-#### T-123 · [T] Clinical data at Glucose telemetry (MQTT glucose/#, retained) can be altered or substituted — **MEDIUM**
+##### T-123 · [T] Clinical data at Glucose telemetry (MQTT glucose/#, retained) can be altered or substituted — **MEDIUM** · in C2-T
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-066)
 
@@ -7706,7 +7848,7 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 - Sign results at the source; verify signatures before a result is used clinically.
 - Detect and flag stale data rather than displaying a last-known value as current.
 
-#### T-125 · [T] Alarm conditions or thresholds at Glucose telemetry (MQTT glucose/#, retained) can be tampered with — **MEDIUM**
+##### T-125 · [T] Alarm conditions or thresholds at Glucose telemetry (MQTT glucose/#, retained) can be tampered with — **MEDIUM** · in C2-T
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-068)
 
@@ -7729,7 +7871,7 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 - Restrict who can change alarm limits, and record every change with the identity that made it.
 - Annunciate locally at the device as well as remotely, so tampering with one path does not silence both.
 
-#### T-120 · [D] Loss of Glucose telemetry (MQTT glucose/#, retained) may be unrecoverable — **MEDIUM**
+##### T-120 · [D] Loss of Glucose telemetry (MQTT glucose/#, retained) may be unrecoverable — **MEDIUM** · in C2-D
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-064)
 
@@ -7751,7 +7893,7 @@ _Availability · Resiliency and recovery_
 - Restore-test on a schedule and record the achieved recovery time.
 - Enable soft delete / versioning and require approval for bulk deletes.
 
-#### T-121 · [D] Resource exhaustion against Glucose telemetry (MQTT glucose/#, retained) — **MEDIUM**
+##### T-121 · [D] Resource exhaustion against Glucose telemetry (MQTT glucose/#, retained) — **MEDIUM** · in C2-D
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-065)
 
@@ -7772,7 +7914,7 @@ _Availability · Resiliency and recovery_
 - Set quotas, growth alerts and retention/archival policies.
 - Bound query cost and result size; add timeouts and connection limits.
 
-#### T-124 · [D] Clinical data from Glucose telemetry (MQTT glucose/#, retained) may be unavailable when a decision has to be made — **MEDIUM**
+##### T-124 · [D] Clinical data from Glucose telemetry (MQTT glucose/#, retained) may be unavailable when a decision has to be made — **MEDIUM** · in C2-D
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-067)
 
@@ -7794,7 +7936,7 @@ _Availability · Resiliency and recovery_
 - Keep an independent, offline-capable copy of data needed for urgent care.
 - Cache the most recent values locally with an explicit staleness indicator.
 
-#### T-126 · [D] Alarm delivery through Glucose telemetry (MQTT glucose/#, retained) can be blocked, delayed or flooded — **MEDIUM**
+##### T-126 · [D] Alarm delivery through Glucose telemetry (MQTT glucose/#, retained) can be blocked, delayed or flooded — **MEDIUM** · in C2-D
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-069)
 
@@ -7817,7 +7959,7 @@ _Availability · Resiliency and recovery_
 - Fail loud: if the alarm path cannot be confirmed available, raise a local technical alarm.
 - Keep an independent local annunciation that does not depend on the network at all.
 
-#### T-119 · [I] Sensitive data stored unencrypted in Glucose telemetry (MQTT glucose/#, retained) — **LOW**
+##### T-119 · [I] Sensitive data stored unencrypted in Glucose telemetry (MQTT glucose/#, retained) — **LOW** · in C2-I
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -7834,7 +7976,7 @@ _Confidentiality · Cryptography_
 - Encrypt sensitive fields individually so a database dump alone is not enough.
 - Cover snapshots, replicas and backups with the same protection.
 
-#### T-122 · [I] Sensitive data in Glucose telemetry (MQTT glucose/#, retained) outlives the device's time in service — **LOW**
+##### T-122 · [I] Sensitive data in Glucose telemetry (MQTT glucose/#, retained) outlives the device's time in service — **LOW** · in C2-I
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -7851,7 +7993,7 @@ _Confidentiality · Confidentiality · Lifecycle: Decommission_
 - Encrypt with a key that can be destroyed, so erasure does not depend on overwriting every block.
 - Revoke the device's identity and credentials on the server side when it leaves service.
 
-#### T-117 · [R] No access log for Glucose telemetry (MQTT glucose/#, retained) — **LOW**
+##### T-117 · [R] No access log for Glucose telemetry (MQTT glucose/#, retained) — **LOW** · in C2-R
 
 Exploitability **L** × security impact **L** · Safety hand-off: **No**
 
@@ -7867,7 +8009,7 @@ _Authenticity, which includes integrity · Event detection and logging_
 - Enable native database or object-store audit logging for reads as well as writes.
 - Send audit records to a separate account or system so the same compromise cannot erase them.
 
-#### T-118 · [R] Regulated records in Glucose telemetry (MQTT glucose/#, retained) without a full audit trail — **LOW**
+##### T-118 · [R] Regulated records in Glucose telemetry (MQTT glucose/#, retained) without a full audit trail — **LOW** · in C2-R
 
 Exploitability **L** × security impact **L** · Safety hand-off: **No**
 
@@ -7884,7 +8026,7 @@ _Authenticity, which includes integrity · Event detection and logging_
 - Review audit trails routinely rather than only after an incident.
 - Map the retention period to the regulation that applies (e.g. HIPAA, GDPR).
 
-#### T-127 · [R] Alarm history at Glucose telemetry (MQTT glucose/#, retained) is not reliable evidence — **LOW**
+##### T-127 · [R] Alarm history at Glucose telemetry (MQTT glucose/#, retained) is not reliable evidence — **LOW** · in C2-R
 
 Exploitability **L** × security impact **L** · Safety hand-off: **No**
 
@@ -7903,11 +8045,11 @@ _Authenticity, which includes integrity · Event detection and logging_
 - Store alarm history where the clinical or service user cannot edit it, and synchronise clocks.
 - Review silenced and repeatedly-acknowledged alarms as a safety signal.
 
-### Legitimate glucose publish (Data flow)
+#### Legitimate glucose publish (Data flow)
 
 _Real readings + alarm state onto glucose/<patient>._
 
-#### T-249 · [T] Traffic on "Legitimate glucose publish" can be altered in transit — **MEDIUM**
+##### T-249 · [T] Traffic on "Legitimate glucose publish" can be altered in transit — **MEDIUM**
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-146)
 
@@ -7930,7 +8072,7 @@ Path: Travels on DF-8
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-252 · [T] Clinical data at Legitimate glucose publish can be altered or substituted — **MEDIUM**
+##### T-252 · [T] Clinical data at Legitimate glucose publish can be altered or substituted — **MEDIUM**
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-148)
 
@@ -7953,7 +8095,7 @@ Path: Travels on DF-8
 - Sign results at the source; verify signatures before a result is used clinically.
 - Detect and flag stale data rather than displaying a last-known value as current.
 
-#### T-254 · [T] Alarm conditions or thresholds at Legitimate glucose publish can be tampered with — **MEDIUM**
+##### T-254 · [T] Alarm conditions or thresholds at Legitimate glucose publish can be tampered with — **MEDIUM**
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-150)
 
@@ -7977,7 +8119,7 @@ Path: Travels on DF-8
 - Restrict who can change alarm limits, and record every change with the identity that made it.
 - Annunciate locally at the device as well as remotely, so tampering with one path does not silence both.
 
-#### T-251 · [D] Availability of "Legitimate glucose publish" as a dependency — **MEDIUM**
+##### T-251 · [D] Availability of "Legitimate glucose publish" as a dependency — **MEDIUM**
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-147)
 
@@ -8000,7 +8142,7 @@ Path: Travels on DF-8
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-#### T-253 · [D] Clinical data from Legitimate glucose publish may be unavailable when a decision has to be made — **MEDIUM**
+##### T-253 · [D] Clinical data from Legitimate glucose publish may be unavailable when a decision has to be made — **MEDIUM**
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-149)
 
@@ -8023,7 +8165,7 @@ Path: Travels on DF-8
 - Keep an independent, offline-capable copy of data needed for urgent care.
 - Cache the most recent values locally with an explicit staleness indicator.
 
-#### T-255 · [D] Alarm delivery through Legitimate glucose publish can be blocked, delayed or flooded — **MEDIUM**
+##### T-255 · [D] Alarm delivery through Legitimate glucose publish can be blocked, delayed or flooded — **MEDIUM**
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-151)
 
@@ -8047,7 +8189,7 @@ Path: Travels on DF-8
 - Fail loud: if the alarm path cannot be confirmed available, raise a local technical alarm.
 - Keep an independent local annunciation that does not depend on the network at all.
 
-#### T-250 · [I] Data on "Legitimate glucose publish" is exposed in transit — **LOW**
+##### T-250 · [I] Data on "Legitimate glucose publish" is exposed in transit — **LOW**
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8066,11 +8208,11 @@ Path: Travels on DF-8
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-### Bedside display feed (Data flow)
+#### Bedside display feed (Data flow)
 
 _Glucose + alarm state pushed to the kiosk._
 
-#### T-272 · [T] Traffic on "Bedside display feed" can be altered in transit — **MEDIUM**
+##### T-272 · [T] Traffic on "Bedside display feed" can be altered in transit — **MEDIUM** · in C3-T
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-163)
 
@@ -8093,7 +8235,7 @@ Path: Travels on DF-11
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-275 · [T] Alarm conditions or thresholds at Bedside display feed can be tampered with — **MEDIUM**
+##### T-275 · [T] Alarm conditions or thresholds at Bedside display feed can be tampered with — **MEDIUM** · in C3-T
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-165)
 
@@ -8117,7 +8259,7 @@ Path: Travels on DF-11
 - Restrict who can change alarm limits, and record every change with the identity that made it.
 - Annunciate locally at the device as well as remotely, so tampering with one path does not silence both.
 
-#### T-277 · [T] Clinical data at Bedside display feed can be altered or substituted — **MEDIUM**
+##### T-277 · [T] Clinical data at Bedside display feed can be altered or substituted — **MEDIUM** · in C3-T
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-167)
 
@@ -8140,7 +8282,7 @@ Path: Travels on DF-11
 - Sign results at the source; verify signatures before a result is used clinically.
 - Detect and flag stale data rather than displaying a last-known value as current.
 
-#### T-274 · [D] Availability of "Bedside display feed" as a dependency — **MEDIUM**
+##### T-274 · [D] Availability of "Bedside display feed" as a dependency — **MEDIUM** · in C3-D
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-164)
 
@@ -8163,7 +8305,7 @@ Path: Travels on DF-11
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-#### T-276 · [D] Alarm delivery through Bedside display feed can be blocked, delayed or flooded — **MEDIUM**
+##### T-276 · [D] Alarm delivery through Bedside display feed can be blocked, delayed or flooded — **MEDIUM** · in C3-D
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-166)
 
@@ -8187,7 +8329,7 @@ Path: Travels on DF-11
 - Fail loud: if the alarm path cannot be confirmed available, raise a local technical alarm.
 - Keep an independent local annunciation that does not depend on the network at all.
 
-#### T-278 · [D] Clinical data from Bedside display feed may be unavailable when a decision has to be made — **MEDIUM**
+##### T-278 · [D] Clinical data from Bedside display feed may be unavailable when a decision has to be made — **MEDIUM** · in C3-D
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-168)
 
@@ -8210,7 +8352,7 @@ Path: Travels on DF-11
 - Keep an independent, offline-capable copy of data needed for urgent care.
 - Cache the most recent values locally with an explicit staleness indicator.
 
-#### T-273 · [I] Data on "Bedside display feed" is exposed in transit — **LOW**
+##### T-273 · [I] Data on "Bedside display feed" is exposed in transit — **LOW** · in C3-I
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8229,11 +8371,11 @@ Path: Travels on DF-11
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-### Touch input / rendered display (Data flow)
+#### Touch input / rendered display (Data flow)
 
 _Touch events into the kiosk session on tty1, and the glucose trend and alarm view rendered back to the panel._
 
-#### T-326 · [T] Traffic on "Touch input / rendered display" can be altered in transit — **MEDIUM**
+##### T-326 · [T] Traffic on "Touch input / rendered display" can be altered in transit — **MEDIUM** · in C5-T, C6-T
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-176)
 
@@ -8256,7 +8398,7 @@ Path: Travels on DF-19
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-329 · [T] Alarm conditions or thresholds at Touch input / rendered display can be tampered with — **MEDIUM**
+##### T-329 · [T] Alarm conditions or thresholds at Touch input / rendered display can be tampered with — **MEDIUM** · in C5-T, C6-T
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-178)
 
@@ -8280,7 +8422,7 @@ Path: Travels on DF-19
 - Restrict who can change alarm limits, and record every change with the identity that made it.
 - Annunciate locally at the device as well as remotely, so tampering with one path does not silence both.
 
-#### T-331 · [T] Clinical data at Touch input / rendered display can be altered or substituted — **MEDIUM**
+##### T-331 · [T] Clinical data at Touch input / rendered display can be altered or substituted — **MEDIUM** · in C5-T, C6-T
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-180)
 
@@ -8303,7 +8445,7 @@ Path: Travels on DF-19
 - Sign results at the source; verify signatures before a result is used clinically.
 - Detect and flag stale data rather than displaying a last-known value as current.
 
-#### T-328 · [D] Availability of "Touch input / rendered display" as a dependency — **MEDIUM**
+##### T-328 · [D] Availability of "Touch input / rendered display" as a dependency — **MEDIUM** · in C5-D, C6-D
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-177)
 
@@ -8326,7 +8468,7 @@ Path: Travels on DF-19
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-#### T-330 · [D] Alarm delivery through Touch input / rendered display can be blocked, delayed or flooded — **MEDIUM**
+##### T-330 · [D] Alarm delivery through Touch input / rendered display can be blocked, delayed or flooded — **MEDIUM** · in C5-D, C6-D
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-179)
 
@@ -8350,7 +8492,7 @@ Path: Travels on DF-19
 - Fail loud: if the alarm path cannot be confirmed available, raise a local technical alarm.
 - Keep an independent local annunciation that does not depend on the network at all.
 
-#### T-332 · [D] Clinical data from Touch input / rendered display may be unavailable when a decision has to be made — **MEDIUM**
+##### T-332 · [D] Clinical data from Touch input / rendered display may be unavailable when a decision has to be made — **MEDIUM** · in C5-D, C6-D
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-181)
 
@@ -8373,7 +8515,7 @@ Path: Travels on DF-19
 - Keep an independent, offline-capable copy of data needed for urgent care.
 - Cache the most recent values locally with an explicit staleness indicator.
 
-#### T-327 · [I] Data on "Touch input / rendered display" is exposed in transit — **LOW**
+##### T-327 · [I] Data on "Touch input / rendered display" is exposed in transit — **LOW** · in C5-I, C6-I
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8392,11 +8534,11 @@ Path: Travels on DF-19
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-### Hypo / hyper alarm path (Asset)
+#### Hypo / hyper alarm path (Asset)
 
 _The end-to-end path that turns a real low or high into an alarm the clinician sees and acts on._
 
-#### T-142 · [D] Availability of the asset Hypo / hyper alarm path — **MEDIUM**
+##### T-142 · [D] Availability of the asset Hypo / hyper alarm path — **MEDIUM**
 
 Exploitability **L** × security impact **H** · Safety hand-off: **Yes** (SEC-HAZ-071)
 
@@ -8418,7 +8560,7 @@ _Availability · Resiliency and recovery_
 - Keep an independent recovery path that a single compromise cannot reach.
 - Document the manual fallback that runs while the asset is unavailable.
 
-#### T-141 · [I] Confidentiality of the asset Hypo / hyper alarm path — **LOW**
+##### T-141 · [I] Confidentiality of the asset Hypo / hyper alarm path — **LOW**
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8435,11 +8577,11 @@ _Confidentiality · Confidentiality_
 - Look for the secondary copies: exports, analytics, test fixtures, screenshots, support tooling.
 - Define who is allowed to see it and review that list.
 
-### User store (cgm.db, SQLite) (Data store)
+#### User store (cgm.db, SQLite) (Data store)
 
 _Seeded username/role/password rows queried by the login. Surface 1._
 
-#### T-98 · [T] Modification of User store (cgm.db, SQLite) would go unnoticed — **LOW**
+##### T-98 · [T] Modification of User store (cgm.db, SQLite) would go unnoticed — **LOW**
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8456,7 +8598,7 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 - Keep a separate change history rather than updating rows in place for critical records.
 - Alert on direct writes that bypass the application path.
 
-#### T-99 · [T] Unrestricted write access to User store (cgm.db, SQLite) — **LOW**
+##### T-99 · [T] Unrestricted write access to User store (cgm.db, SQLite) — **LOW**
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8473,7 +8615,7 @@ _Authorization · Authorization_
 - Separate read-only and read-write credentials; keep schema-change rights out of the application account.
 - Restrict network access to the store to the components that legitimately use it.
 
-#### T-102 · [I] Sensitive data stored unencrypted in User store (cgm.db, SQLite) — **LOW**
+##### T-102 · [I] Sensitive data stored unencrypted in User store (cgm.db, SQLite) — **LOW**
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8490,7 +8632,7 @@ _Confidentiality · Cryptography_
 - Encrypt sensitive fields individually so a database dump alone is not enough.
 - Cover snapshots, replicas and backups with the same protection.
 
-#### T-103 · [I] Weak access control on User store (cgm.db, SQLite) — **LOW**
+##### T-103 · [I] Weak access control on User store (cgm.db, SQLite) — **LOW**
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8507,7 +8649,7 @@ _Confidentiality · Authentication_
 - Deny public network access by default; require private networking or an explicit allow-list.
 - Check object-storage buckets and shares for anonymous or over-broad grants.
 
-#### T-106 · [I] Sensitive data in User store (cgm.db, SQLite) outlives the device's time in service — **LOW**
+##### T-106 · [I] Sensitive data in User store (cgm.db, SQLite) outlives the device's time in service — **LOW**
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8524,7 +8666,7 @@ _Confidentiality · Confidentiality · Lifecycle: Decommission_
 - Encrypt with a key that can be destroyed, so erasure does not depend on overwriting every block.
 - Revoke the device's identity and credentials on the server side when it leaves service.
 
-#### T-104 · [D] Loss of User store (cgm.db, SQLite) may be unrecoverable — **LOW**
+##### T-104 · [D] Loss of User store (cgm.db, SQLite) may be unrecoverable — **LOW**
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8541,7 +8683,7 @@ _Availability · Resiliency and recovery_
 - Restore-test on a schedule and record the achieved recovery time.
 - Enable soft delete / versioning and require approval for bulk deletes.
 
-#### T-105 · [D] Resource exhaustion against User store (cgm.db, SQLite) — **LOW**
+##### T-105 · [D] Resource exhaustion against User store (cgm.db, SQLite) — **LOW**
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8557,7 +8699,7 @@ _Availability · Resiliency and recovery_
 - Set quotas, growth alerts and retention/archival policies.
 - Bound query cost and result size; add timeouts and connection limits.
 
-#### T-100 · [R] No access log for User store (cgm.db, SQLite) — **LOW**
+##### T-100 · [R] No access log for User store (cgm.db, SQLite) — **LOW**
 
 Exploitability **L** × security impact **L** · Safety hand-off: **No**
 
@@ -8573,7 +8715,7 @@ _Authenticity, which includes integrity · Event detection and logging_
 - Enable native database or object-store audit logging for reads as well as writes.
 - Send audit records to a separate account or system so the same compromise cannot erase them.
 
-#### T-101 · [R] Regulated records in User store (cgm.db, SQLite) without a full audit trail — **LOW**
+##### T-101 · [R] Regulated records in User store (cgm.db, SQLite) without a full audit trail — **LOW**
 
 Exploitability **L** × security impact **L** · Safety hand-off: **No**
 
@@ -8590,11 +8732,11 @@ _Authenticity, which includes integrity · Event detection and logging_
 - Review audit trails routinely rather than only after an incident.
 - Map the retention period to the regulation that applies (e.g. HIPAA, GDPR).
 
-### Patient glucose data / PHI (Asset)
+#### Patient glucose data / PHI (Asset)
 
 _Per-patient readings, MRNs and demographics across HL7, MQTT and BLE._
 
-#### T-140 · [T] Integrity of the asset Patient glucose data / PHI — **LOW**
+##### T-140 · [T] Integrity of the asset Patient glucose data / PHI — **LOW**
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8610,7 +8752,7 @@ _Authenticity, which includes integrity · Code, data and execution integrity_
 - Establish an authoritative source and reconcile copies against it.
 - Keep a tamper-evident history of changes with attribution.
 
-#### T-138 · [I] Confidentiality of the asset Patient glucose data / PHI — **LOW**
+##### T-138 · [I] Confidentiality of the asset Patient glucose data / PHI — **LOW**
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8627,7 +8769,7 @@ _Confidentiality · Confidentiality_
 - Look for the secondary copies: exports, analytics, test fixtures, screenshots, support tooling.
 - Define who is allowed to see it and review that list.
 
-#### T-139 · [D] Availability of the asset Patient glucose data / PHI — **LOW**
+##### T-139 · [D] Availability of the asset Patient glucose data / PHI — **LOW**
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8644,11 +8786,11 @@ _Availability · Resiliency and recovery_
 - Keep an independent recovery path that a single compromise cannot reach.
 - Document the manual fallback that runs while the asset is unavailable.
 
-### Login query (Data flow)
+#### Login query (Data flow)
 
 _String-built SELECT against the user table (SQLi)._
 
-#### T-240 · [T] Traffic on "Login query" can be altered in transit — **LOW**
+##### T-240 · [T] Traffic on "Login query" can be altered in transit — **LOW**
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8667,7 +8809,7 @@ Path: Travels on DF-5
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-241 · [I] Data on "Login query" is exposed in transit — **LOW**
+##### T-241 · [I] Data on "Login query" is exposed in transit — **LOW**
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8686,7 +8828,7 @@ Path: Travels on DF-5
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-#### T-242 · [D] Availability of "Login query" as a dependency — **LOW**
+##### T-242 · [D] Availability of "Login query" as a dependency — **LOW**
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8705,11 +8847,11 @@ Path: Travels on DF-5
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-### Console telemetry (Data flow)
+#### Console telemetry (Data flow)
 
 _Console reads current glucose/alarm state to display._
 
-#### T-246 · [T] Traffic on "Console telemetry" can be altered in transit — **LOW**
+##### T-246 · [T] Traffic on "Console telemetry" can be altered in transit — **LOW** · in C3-T
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8728,7 +8870,7 @@ Path: Travels on DF-7
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-247 · [I] Data on "Console telemetry" is exposed in transit — **LOW**
+##### T-247 · [I] Data on "Console telemetry" is exposed in transit — **LOW** · in C3-I
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8747,7 +8889,7 @@ Path: Travels on DF-7
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-#### T-248 · [D] Availability of "Console telemetry" as a dependency — **LOW**
+##### T-248 · [D] Availability of "Console telemetry" as a dependency — **LOW** · in C3-D
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8766,11 +8908,11 @@ Path: Travels on DF-7
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-### Retained telemetry (Data flow)
+#### Retained telemetry (Data flow)
 
 _Broker persists the latest retained reading/alarm per topic._
 
-#### T-256 · [T] Traffic on "Retained telemetry" can be altered in transit — **LOW**
+##### T-256 · [T] Traffic on "Retained telemetry" can be altered in transit — **LOW** · in C2-T
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8789,7 +8931,7 @@ Path: Travels on DF-9
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-257 · [I] Data on "Retained telemetry" is exposed in transit — **LOW**
+##### T-257 · [I] Data on "Retained telemetry" is exposed in transit — **LOW** · in C2-I
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8808,7 +8950,7 @@ Path: Travels on DF-9
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-#### T-258 · [D] Availability of "Retained telemetry" as a dependency — **LOW**
+##### T-258 · [D] Availability of "Retained telemetry" as a dependency — **LOW** · in C2-D
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8827,11 +8969,11 @@ Path: Travels on DF-9
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-### HCI advertising control (Data flow)
+#### HCI advertising control (Data flow)
 
 _The advertiser drives the same controller through BlueZ, so whoever owns bluetoothd owns what the device broadcasts._
 
-#### T-364 · [T] Traffic on "HCI advertising control" can be altered in transit — **LOW**
+##### T-364 · [T] Traffic on "HCI advertising control" can be altered in transit — **LOW** · in C1-T, C4-T
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8850,7 +8992,7 @@ Path: Travels on DF-24
 - Use mutual TLS where both ends are services you control.
 - Reject downgrade to plaintext rather than falling back to it.
 
-#### T-365 · [I] Data on "HCI advertising control" is exposed in transit — **LOW**
+##### T-365 · [I] Data on "HCI advertising control" is exposed in transit — **LOW** · in C1-I, C4-I
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8869,7 +9011,7 @@ Path: Travels on DF-24
 - Keep secrets out of URLs and query strings, which are logged by every intermediary.
 - For email or other store-and-forward transports, encrypt the payload itself rather than trusting the channel.
 
-#### T-366 · [D] Availability of "HCI advertising control" as a dependency — **LOW**
+##### T-366 · [D] Availability of "HCI advertising control" as a dependency — **LOW** · in C1-D, C4-D
 
 Exploitability **L** × security impact **L** · Safety hand-off: **No**
 
@@ -8888,11 +9030,11 @@ Path: Travels on DF-24
 - Monitor certificate expiry and dependency health as first-class alerts.
 - Queue or cache where eventual processing is acceptable.
 
-### Device & broker credentials (Asset)
+#### Device & broker credentials (Asset)
 
 _MQTT creds, Flask session secret, device serial, biomed SSH password._
 
-#### T-143 · [I] Confidentiality of the asset Device & broker credentials — **LOW**
+##### T-143 · [I] Confidentiality of the asset Device & broker credentials — **LOW**
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8909,7 +9051,7 @@ _Confidentiality · Confidentiality · Multi-patient_
 - Look for the secondary copies: exports, analytics, test fixtures, screenshots, support tooling.
 - Define who is allowed to see it and review that list.
 
-#### T-144 · [I] Exposure of the secret Device & broker credentials — **LOW**
+##### T-144 · [I] Exposure of the secret Device & broker credentials — **LOW**
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 
@@ -8926,7 +9068,7 @@ _Confidentiality · Cryptography · Lifecycle: Manufacturing · Multi-patient_
 - Rotate on a schedule and immediately on suspicion; make rotation cheap enough to actually do.
 - Scan repositories, logs and images for secret material continuously.
 
-#### T-145 · [D] Availability of the asset Device & broker credentials — **LOW**
+##### T-145 · [D] Availability of the asset Device & broker credentials — **LOW**
 
 Exploitability **L** × security impact **M** · Safety hand-off: **No**
 

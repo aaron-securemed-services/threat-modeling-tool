@@ -20,6 +20,8 @@ Medical Devices: Quality Management System Considerations and Content of Premark
 Submissions*, February 2026): stated assumptions, the four security architecture views,
 pre- and post-mitigation risk, and every threat filed under FDA's security objectives and
 control categories. See [Aligning with FDA premarket guidance](#aligning-with-fda-premarket-guidance).
+Every guidance document, standard and method the tool draws on is listed, with links and
+the sections it cites, in [SOURCES.md](SOURCES.md).
 
 It works just as well for ordinary IT threat modeling — the patient safety layer only
 appears once you mark something as safety-relevant.
@@ -273,11 +275,6 @@ Set the risk management file's name and document ID under *Threat model details*
 everything on the canvas) and both are printed on the report and in the trace CSV, so the
 two documents can always be reconciled.
 
-Severity of harm also feeds the rating: a patient-safety threat scores extra points, and
-more of them the worse the credible harm. That is why a tampering threat against a dose
-limit on a device that can kill comes out **Critical** while the same rule against a
-telemetry store comes out lower — see *Score the threats* below, all of it configurable.
-
 ### 2c. Aligning with FDA premarket guidance
 
 FDA's guidance says what a threat model should contain (section V.A.1) and what the
@@ -361,10 +358,14 @@ Press **STRIDE report**. The report contains:
    its worst threats; and the assets, with why each matters and the threats against it.
 3. **STRIDE coverage matrix** — element × STRIDE, showing which categories applied and
    how many threats were raised, so students can see the systematic sweep.
-4. **Threats and mitigations** — each finding with its STRIDE category, the security
-   property it violates, its exploitability, security impact and security risk, its
-   **Safety hand-off: Yes/No**, the threat in plain language, concrete mitigations, and for
-   handed-off threats the harm, severity of harm and safety file reference.
+4. **Threat scenarios and mitigations** — the threats grouped the way an attacker meets
+   them: one scenario per STRIDE category at each **entry point** (4.1), and **attack
+   chains** from a foothold at an entry point to the safety-relevant parts behind it (4.2).
+   Section 4.3 lists anything no entry point or chain reaches, and 4.4 is the full **threat
+   register** by element: each threat with its STRIDE category, the security property it
+   violates, its exploitability, security impact and security risk, its **Safety hand-off:
+   Yes/No**, the threat in plain language, concrete mitigations, and for handed-off threats
+   the harm, severity of harm and safety file reference.
 5. **Safety hand-off** — the table described above.
 6. **Coverage gaps** — the questions nobody answered.
 7. **Security architecture views** — global system, multi-patient harm,
@@ -504,6 +505,30 @@ Some threats belong to an element but are only visible on a flow — an unauthen
 inbound call, for example, is a *spoofing* problem for the process receiving it. Those
 findings are attached to the receiving element and cite the flow they came in on.
 
+### From threats to threat scenarios
+
+The per-element sweep is what makes the model complete: FDA asks for threat modeling that
+is "inclusive of all medical device system elements" (premarket guidance V.A.1). Read
+threat by threat, though, even the small pump example gives 174 lines. The report
+therefore groups the threats into **threat scenarios**, the way an attacker meets them:
+
+- **At the entry points.** Every flow that crosses a trust boundary, or starts at an
+  untrusted actor, is an entry point (E-n). Each gets one scenario per STRIDE category,
+  covering the flow and the element it lands on. A scenario takes the security risk of its
+  worst threat.
+- **Along attack chains.** A safety-relevant part that no entry point reaches directly,
+  such as the pump's dose limit interlock or its alarm path, is still reachable: the
+  attacker gets a foothold at an entry point first and moves along the data flows. Each such
+  part gets a chain (C-n) with one scenario per STRIDE category, rated one exploitability
+  level below the foothold. This is the vulnerability chaining FDA lists under testing
+  (V.C) and the sequence of events ISO 14971 asks the safety analysis to consider.
+
+No threat is dropped: every scenario lists the threats it is built from by ID, the register
+(section 4.4) keeps them all, and section 4.3 names anything on no path. For the pump that
+is 71 scenarios built from 174 threats; for the CGM lab, 110 from 385. The CSV export has a
+*Threat scenarios* column so the register can be filtered either way. [SOURCES.md](SOURCES.md)
+lists every guidance document and standard behind this, with the sections the tool cites.
+
 ### How risk is rated
 
 Security risk = exploitability × security impact, read from the matrix in *Score the
@@ -576,12 +601,13 @@ A third session on what a regulator expects to see:
 index.html            app shell and layout
 css/styles.css        application chrome (the diagram styles itself inline, so exports are self-contained)
 js/model.js           data model, the category catalogue, save/load, undo history
-js/stride.js          STRIDE knowledge base, security + patient-safety rules, analysis engine
+js/stride.js          STRIDE knowledge base, security + patient-safety rules, analysis engine, threat scenarios
 js/diagram.js         SVG canvas: shapes, direct manipulation, SVG/PNG export
 js/report.js          HTML / Markdown / CSV report generation
 js/examples.js        the worked examples the toolbar picker offers
 js/app.js             UI wiring, properties panel, file IO, the example picker
 examples/             saved threat models, a scoring profile, and generated reports
+SOURCES.md            the guidance, standards and methods behind the tool, with links
 ```
 
 ### Adding or changing rules
