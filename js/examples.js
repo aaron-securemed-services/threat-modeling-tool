@@ -62,12 +62,13 @@
       methodologyRationale: 'STRIDE per element on a data flow diagram. The pump\'s cybersecurity risks arise at its ' +
         'interfaces, and a per-element sweep gives a coverage argument a reviewer can follow and repeat. Each ' +
         'safety-relevant function is also analysed for the hazard a compromise creates, so the result feeds the ' +
-        'ISO 14971 file. STRIDE does not rank attacker effort, so exploitability is added per threat with CVSS v4.0.',
+        'ISO 14971 file. Security risk is rated per threat on exploitability × security impact, kept apart from the ' +
+        'safety risk in that file, with CVSS v4.0 where a vector has been worked out.',
       acceptableResidual: 'Medium',
-      acceptanceCriteria: 'Scored before mitigation by the model, and after mitigation by the security and safety ' +
-        'leads together. Residual Medium or below is acceptable. High needs sign-off against clinical benefit. ' +
-        'Critical is not acceptable. Every threat with a path to patient harm is carried into RMF-IP-2200 by its ' +
-        'SEC-HAZ reference.',
+      acceptanceCriteria: 'Security risk is scored before mitigation by the model and after mitigation by the ' +
+        'security lead. Residual Medium or below is acceptable. High needs sign-off. Critical is not acceptable. ' +
+        'Every threat handed off to the safety file is carried into RMF-IP-2200 by its SEC-HAZ reference, where ' +
+        'the safety lead decides safety acceptability with the exploit assumed to occur.',
       lifecycle: {
         supplyChain: 'Pump firmware builds on a commercial RTOS and an open-source TLS library. The hospital gateway ' +
           'ships on a commercial OS image. One SBOM per release (SBOM-IP-2200).',
@@ -712,20 +713,24 @@
     treat(m, 'Pump controller', 'safe-control-s', {
       status: 'Mitigated by design', residual: 'Medium',
       control: 'SR-021 therapy commands signed by the gateway and verified at the pump; SR-022 confirmation at the pump for any rate increase',
-      rationale: 'A spoofed command is rejected at the pump. What remains is a compromised gateway signing key.',
-      evidence: 'TC-SEC-041; PT-2026-02 §5.1'
+      rationale: 'A spoofed command is rejected at the pump, so exploitability falls from H to L; impact stays H ' +
+        'because the pump still acts on gateway commands. What remains is a compromised gateway signing key.',
+      evidence: 'TC-SEC-041; PT-2026-02 §5.1',
+      safetyDisposition: 'RC-021 added for HAZ-002; residual safety risk acceptable per RMF-IP-2200 rev C'
     });
     treat(m, 'Dose limit interlock', 'safe-stop-t', {
       status: 'Mitigated by design', residual: 'High',
       control: 'SR-030 absolute hard limit in firmware that no drug library entry can widen',
-      rationale: 'Library tampering is bounded by the firmware limit, but soft limits can still be widened until the signed drug library ships in release 2.1.',
-      evidence: ''
+      rationale: 'Library tampering is bounded by the firmware limit, so exploitability falls from H to M, but soft limits can still be widened until the signed drug library ships in release 2.1.',
+      evidence: '',
+      safetyDisposition: 'Open in RMF-IP-2200: HAZ-009 awaiting the signed drug library (release 2.1)'
     });
     treat(m, 'Alarm manager', 'safe-alarm-d', {
       status: 'Mitigated by compensating control', residual: 'Medium',
       control: 'Audible and visual annunciation at the pump does not depend on the network path',
-      rationale: 'Remote escalation can still be blocked; the bedside alarm cannot.',
-      evidence: 'TC-ALM-112'
+      rationale: 'Remote escalation can still be blocked; the bedside alarm cannot. Exploitability of a missed alarm falls to L.',
+      evidence: 'TC-ALM-112',
+      safetyDisposition: 'RC-014 (local annunciation) verified; residual safety risk acceptable per RMF-IP-2200 rev C'
     });
     treat(m, 'Hospital gateway', 'proc-e-unsupported', {
       status: 'Transferred to the user (disclosed in labeling)', residual: 'High',

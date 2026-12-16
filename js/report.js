@@ -19,10 +19,43 @@ window.TM = window.TM || {};
   }
   function sevNote(sev) {
     if (sev.source === 'CVSS 4.0') {
-      return '<span class="muted">CVSS 4.0 base score ' + esc(sev.score.toFixed ? sev.score.toFixed(1) : sev.score) + '</span>';
+      return '<span class="muted">CVSS 4.0 base score ' + esc(sev.score.toFixed ? sev.score.toFixed(1) : sev.score) +
+        ' · exploitability ' + esc(sev.exploitability) + ' × impact ' + esc(sev.impact) + ' not used</span>';
     }
-    return '<span class="muted">model score ' + esc(sev.score) + '</span>';
+    if (sev.source === 'info') return '<span class="muted">teaching prompt</span>';
+    return '<span class="muted">exploitability ' + esc(sev.exploitability) +
+      (sev.exploit && sev.exploit.override ? ' (override)' : '') + ' × impact ' + esc(sev.impact) + '</span>';
   }
+  /** "H × H", with the override marked, as plain text. */
+  function axesText(f) {
+    return f.exploitability + (f.severity.exploit.override ? ' (override)' : '') + ' × ' + f.impact;
+  }
+  function handoffText(f) { return f.safetyHandoff ? 'Yes' : 'No'; }
+  function handoffChip(f) {
+    return f.safetyHandoff
+      ? '<span class="safety-flag" title="Passed to the safety risk management file as a cause of a hazardous situation">Safety hand-off: Yes · ' +
+        esc(f.handoff.ref) + '</span>'
+      : '<span class="pill pill-info" title="Security impact is not High through a safety function">Safety hand-off: No</span>';
+  }
+  /* Exploit likelihood is not estimated on the safety side either. */
+  var ASSUMED = 'Exploit assumed to occur (worst case, FDA V.A.2)';
+  var ACCEPTABILITY = 'Decided in the safety risk management file';
+
+  /**
+   * The two processes, in a few sentences. Used by the report, the Markdown
+   * and the help guide so they say the same thing.
+   */
+  TM.TWO_PROCESSES = [
+    'Security risk and patient safety risk are kept in two separate processes, each with its own scoring and its ' +
+      'own acceptance decision, connected by a documented hand-off (FDA premarket cybersecurity guidance, February 2026, ' +
+      'section V.A.2; AAMI TIR57:2016/(R)2023 and ANSI/AAMI SW96:2023).',
+    'Security risk is rated here on exploitability and security impact, not on probability, and the severity of harm ' +
+      'never changes it. Patient safety is the most severe kind of security impact, so a threat that can reach a ' +
+      'safety function is rated High impact and handed off to the ISO 14971 safety risk management file as a cause ' +
+      'of a hazardous situation.',
+    'There, because no one can estimate how likely an attack is, the exploit is assumed to occur (worst case), the ' +
+      'severity of harm is assessed, and the acceptability of the safety risk is decided.'
+  ];
   function catTag(c) {
     return '<span class="stride-tag" title="' + esc(TM.STRIDE[c].name) + '">' + c + '</span>';
   }
@@ -140,7 +173,7 @@ window.TM = window.TM || {};
         (meta.safetyDocRef ? ' <span class="muted">(' + esc(meta.safetyDocRef) + ')</span>' : '') +
         '</dd>');
     }
-    out.push('<dt>Severity scale</dt><dd>' + esc(a.profile.name) +
+    out.push('<dt>Security risk scale</dt><dd>' + esc(a.profile.name) +
       (a.stats.scored
         ? ' · ' + a.stats.scored + ' of ' + a.stats.total + ' ' +
           noun(a.stats.total, 'threat', 'threats') + ' scored with CVSS v4.0'
@@ -171,7 +204,7 @@ window.TM = window.TM || {};
       noun(a.stats.assets, 'element', 'elements') + ' marked as ' + noun(a.stats.assets, 'an asset', 'assets') + '. <b>' +
       a.stats.total + '</b> ' + noun(a.stats.total, 'threat was', 'threats were') + ' identified.</p>');
 
-    out.push('<table><thead><tr><th>Severity</th>' +
+    out.push('<table><thead><tr><th>Security risk</th>' +
       a.stats.levels.map(function (lv) {
         return '<th class="num"><span class="level-swatch" style="background:' + esc(lv.color) + '"></span>' + esc(lv.label) + '</th>';
       }).join('') +
@@ -180,7 +213,7 @@ window.TM = window.TM || {};
       '<td class="num"><b>' + a.stats.total + '</b></td></tr></tbody></table>');
 
     if (a.stats.total) {
-      out.push('<p class="muted">Severity is the risk as the design stands on the diagram — pre-mitigation. <b>' +
+      out.push('<p class="muted">Security risk is the risk as the design stands on the diagram — pre-mitigation. <b>' +
         a.stats.treated + '</b> of ' + a.stats.total + ' ' + noun(a.stats.total, 'threat has', 'threats have') +
         ' a recorded decision and residual risk; <b>' + a.stats.open + '</b> ' +
         noun(a.stats.open, 'is', 'are') + ' open. Section 8 sets the two side by side.</p>');
@@ -196,14 +229,16 @@ window.TM = window.TM || {};
           : '.') + '</p>');
     }
 
+    out.push(matrixHTML(a));
+
     if (a.stats.safety) {
       out.push('<p class="safety-callout"><b>' + a.stats.safety + ' of these ' +
-        noun(a.stats.total, 'threat', 'threats') + ' can affect patient safety</b>, across ' +
-        pl(a.stats.safetyElements, 'element', 'elements') +
-        ' with a safety-relevant function. They are listed with their hazard, harm and safety file ' +
-        'reference in section 4, and traced in section 5.</p>');
-      out.push('<table><thead><tr><th>Safety impact</th><th>What a compromise does to the patient</th>' +
-        '<th class="num">Threats</th></tr></thead><tbody>');
+        noun(a.stats.total, 'threat is', 'threats are') + ' handed off to the safety risk management file</b>: ' +
+        'their security impact is High because they can reach a safety function of one of ' +
+        pl(a.stats.safetyElements, 'element', 'elements') + '. Section 5 lists them with the hazardous situation, ' +
+        'the harm and its severity; the safety risk and its acceptability are decided in that file, not here.</p>');
+      out.push('<table><thead><tr><th>Safety function reached</th><th>What a compromise does to the patient</th>' +
+        '<th class="num">Hand-offs</th></tr></thead><tbody>');
       TM.SAFETY_FUNCTIONS.forEach(function (fn) {
         var n = a.stats.bySafetyFunction[fn.key] || 0;
         if (!n) return;
@@ -366,13 +401,13 @@ window.TM = window.TM || {};
         list.forEach(function (f) {
           out.push('<div class="finding" style="border-left-color:' + esc(f.severity.color) + '">');
           out.push('<div class="finding-head">' + catTag(f.category) + ' <strong>' + esc(f.ref) + ' · ' +
-            esc(f.title) + '</strong> ' + sevPill(f.severity) + ' ' +
-            (f.safety ? '<span class="safety-flag">Patient safety · ' + esc(f.safety.fnShort) + '</span> ' : '') +
+            esc(f.title) + '</strong> ' + sevPill(f.severity) + ' ' + handoffChip(f) + ' ' +
             sevNote(f.severity) +
             ' <span class="muted">' + esc(TM.STRIDE[f.category].name) + ' — ' + esc(TM.STRIDE[f.category].property) + '</span></div>');
           out.push('<div>' + esc(f.threat) + '</div>');
           out.push('<div class="fda-tags muted">' + esc(fdaLine(f)) + '</div>');
-          if (f.safety) out.push(safetyPanel(f));
+          out.push(ratingBlock(f, opts.interactive));
+          if (f.safetyHandoff || f.safety) out.push(safetyPanel(f));
           if (f.via) out.push('<div class="muted">Via data flow: ' + esc(f.via) + '</div>');
           if (pathText(f)) out.push('<div class="muted">Path: ' + esc(pathText(f)) + '</div>');
           if (f.existingControls) {
@@ -387,55 +422,56 @@ window.TM = window.TM || {};
       });
     }
 
-    /* ---- patient safety traceability ---- */
-    out.push('<h2>5. Patient safety traceability</h2>');
+    /* ---- safety hand-off ---- */
+    out.push('<h2>5. Safety hand-off</h2>');
+    out.push('<p>' + esc(TM.TWO_PROCESSES.join(' ')) + '</p>');
     if (!a.safetyTrace.length) {
-      out.push('<p>No element on this diagram carries a safety-relevant function, so there is nothing to trace ' +
+      out.push('<p>No element on this diagram carries a safety-relevant function, so nothing is handed off ' +
         'to a safety risk management file. For a medical device, revisit this: mark every element that controls ' +
         'the device, produces clinical data, raises alarms, implements a safety stop, or is needed for timely care.</p>');
     } else {
-      out.push('<p>Each row is a security threat with a credible path to patient harm. Carry the hazard reference ' +
+      out.push('<p>Each row is a security threat whose impact is High because it can reach a safety function. It goes ' +
         'into the safety risk management file' +
         (meta.safetyDoc ? ' (<b>' + esc(meta.safetyDoc) + '</b>' + (meta.safetyDocRef ? ', ' + esc(meta.safetyDocRef) : '') + ')' : '') +
-        ' so the security control and the safety risk control are the same decision, evaluated once. ' +
+        ' as a cause of the hazardous situation shown. No probability is given: the exploit is assumed to occur. ' +
         'Rows without a safety file reference are breaks in the trace and need closing.</p>');
 
-      out.push('<table><thead><tr><th>Hazard ref</th><th>Threat</th><th>Element</th><th>STRIDE</th>' +
-        '<th>Safety impact</th><th>Hazardous situation → harm</th><th>Severity of harm</th>' +
-        '<th>Severity</th><th>Safety file ref</th></tr></thead><tbody>');
-      a.safetyTrace.forEach(function (row) {
-        if (!row.findings.length) return;
-        row.findings.forEach(function (f) {
+      if (!a.handoffs.length) {
+        out.push('<p class="muted">No threat is handed off: none reaches a safety function as the diagram stands.</p>');
+      } else {
+        out.push('<table><thead><tr><th>Hand-off ref</th><th>Threat</th><th>Hazardous situation</th>' +
+          '<th>Harm</th><th>Severity of harm (ISO 14971)</th><th>Probability</th><th>Safety file ref</th>' +
+          '<th>Safety acceptability</th><th>Security risk</th></tr></thead><tbody>');
+        a.handoffs.forEach(function (f) {
+          var h = f.handoff;
           out.push('<tr>' +
-            '<td><b>' + esc(f.safety.hazardRef) + '</b></td>' +
-            '<td>' + esc(f.ref) + '</td>' +
-            '<td>' + esc(row.label) + ' <span class="muted">(' + typeLabel(row.type) + ')</span></td>' +
-            '<td>' + catTag(f.category) + '</td>' +
-            '<td>' + esc(TM.safetyFunction(f.safety.fn).short) + '</td>' +
-            '<td>' + esc(f.title) + ' → ' + esc(f.safety.harm) + '</td>' +
-            '<td>' + dash(row.severityOfHarm) + '</td>' +
+            '<td><b>' + esc(h.ref) + '</b></td>' +
+            '<td><b>' + esc(f.ref) + '</b> ' + catTag(f.category) + ' ' + esc(f.title) +
+              '<div class="muted">' + esc(f.elementLabel) + ' (' + typeLabel(f.elementType) + ') · ' + fnChips(h.functions) + '</div></td>' +
+            '<td>' + (h.hazardousSituation ? esc(h.hazardousSituation) : '<span class="missing-trace">not described</span>') + '</td>' +
+            '<td>' + esc(h.harm) + '</td>' +
+            '<td>' + dash(h.severityOfHarm) + '</td>' +
+            '<td>' + esc(ASSUMED) + '</td>' +
+            '<td>' + (h.fileRef ? esc(h.fileRef) : '<span class="missing-trace">missing</span>') + '</td>' +
+            '<td>' + esc(ACCEPTABILITY) +
+              (f.treatment && f.treatment.safetyDisposition ? '<div><span class="muted">Disposition:</span> ' + esc(f.treatment.safetyDisposition) + '</div>' : '') + '</td>' +
             '<td>' + sevPill(f.severity) + '</td>' +
-            '<td>' + (row.fileRef
-              ? esc(row.fileRef)
-              : '<span class="missing-trace">missing</span>') + '</td>' +
             '</tr>');
         });
-      });
-      out.push('</tbody></table>');
+        out.push('</tbody></table>');
+      }
 
       var clean = a.safetyTrace.filter(function (r) { return !r.findings.length; });
       if (clean.length) {
-        out.push('<h3>5.1 Safety-relevant elements with no threat raised</h3>');
-        out.push('<p class="muted">These elements can reach the patient but no rule fired against them. That is a ' +
-          'result, not an absence of one: record it in the safety file as a justified residual risk, with the ' +
-          'controls that make it so.</p>');
+        out.push('<h3>5.1 Safety-relevant elements with nothing handed off</h3>');
+        out.push('<p class="muted">These elements can reach the patient but no threat against them reaches their ' +
+          'safety function. That is a result, not an absence of one: record it in the safety file with the controls ' +
+          'that make it so.</p>');
         out.push('<table><thead><tr><th>Element</th><th>Safety functions</th><th>Severity of harm</th>' +
           '<th>Controls in place</th><th>Safety file ref</th></tr></thead><tbody>');
         clean.forEach(function (row) {
           out.push('<tr><td><b>' + esc(row.label) + '</b> <span class="muted">(' + typeLabel(row.type) + ')</span></td>' +
-            '<td>' + row.functions.map(function (k) {
-              return '<span class="safety-flag">' + esc(TM.safetyFunction(k).short) + '</span>';
-            }).join(' ') + '</td>' +
+            '<td>' + fnChips(row.functions) + '</td>' +
             '<td>' + dash(row.severityOfHarm) + '</td>' +
             '<td>' + (row.existingControls ? esc(row.existingControls) : '<span class="muted">none recorded</span>') + '</td>' +
             '<td>' + (row.fileRef ? esc(row.fileRef) : '<span class="missing-trace">missing</span>') + '</td></tr>');
@@ -454,10 +490,12 @@ window.TM = window.TM || {};
 
       out.push('<h3>5.3 How to use this section</h3>');
       out.push('<ul>' +
-        '<li>Every hazard reference here should appear in the safety risk management file as a hazardous ' +
-        'situation with a security cause, evaluated with the same severity scale as every other hazard.</li>' +
+        '<li>Every hand-off reference here should appear in the safety risk management file as a security cause of ' +
+        'a hazardous situation, evaluated with the same severity scale as every other hazard. The security risk ' +
+        'level in the last column is for context only: it does not set the safety risk.</li>' +
         '<li>The mitigations in section 4 are candidate <em>risk controls</em>. Once chosen, they need the same ' +
-        'verification evidence as any other risk control, and the safety file should reference that evidence.</li>' +
+        'verification evidence as any other risk control, and the safety file should reference that evidence. ' +
+        'Record what the safety file decided as the threat\'s <em>safety disposition</em>.</li>' +
         '<li>Check that a security control does not itself create a new hazard — a lockout that blocks a clinician ' +
         'in an emergency, or an update that reboots a device mid-therapy, is a safety risk of its own.</li>' +
         '<li>Re-run this analysis on every design change, and after any change to the safety file.</li>' +
@@ -499,66 +537,28 @@ window.TM = window.TM || {};
     });
     out.push('</tbody></table>');
 
-    out.push('<h2>Appendix B · How severity was rated</h2>');
+    out.push('<h2>Appendix B · How security risk was rated</h2>');
     var p = a.profile;
-    out.push('<p>Severity scale in force: <b>' + esc(p.name) + '</b>' +
+    out.push('<p>Security risk scale in force: <b>' + esc(p.name) + '</b>' +
       (p.description ? ' — ' + esc(p.description) : '') + '.</p>');
-    out.push('<p>Each rule carries a base rating, which is converted to a number and then adjusted by the diagram ' +
-      'context: points are added for aggravating factors and subtracted for mitigating ones. The result is mapped ' +
-      'onto the levels below.</p>');
-
-    out.push('<table><thead><tr><th>Level</th><th class="num">Score from</th></tr></thead><tbody>');
-    p.levels.slice().reverse().forEach(function (lv) {
-      out.push('<tr><td><span class="level-swatch" style="background:' + esc(lv.color) + '"></span>' +
-        esc(lv.label) + '</td><td class="num">' + esc(lv.min) + '</td></tr>');
-    });
-    out.push('</tbody></table>');
-
-    out.push('<table><thead><tr><th>Factor</th><th class="num">Points</th></tr></thead><tbody>');
-    ['info', 'low', 'medium', 'high', 'critical'].forEach(function (k) {
-      out.push('<tr><td>Base rating: ' + cap(k) + '</td><td class="num">' + esc(p.baseScores[k]) + '</td></tr>');
-    });
-    var factorLabels = {
-      patientSafety: 'Aggravating: the threat can reach the patient',
-      sensitiveData: 'Aggravating: confidential or regulated data',
-      externalExposure: 'Aggravating: internet-facing, anonymous-facing, or crosses an external boundary',
-      markedAsset: 'Aggravating: element is marked as an asset',
-      safetyCriticalDoS: 'Aggravating: availability threat to a safety-critical element',
-      multiPatientHarm: 'Aggravating: a compromise reaches multiple devices or patients at once',
-      publicData: 'Mitigating: data is public',
-      lowAvailabilityNeed: 'Mitigating: low availability need'
-    };
-    TM.SCORING_AGGRAVATORS.forEach(function (k) {
-      out.push('<tr><td>' + esc(factorLabels[k]) + '</td><td class="num">+' + esc(p.aggravatorPoints[k]) + '</td></tr>');
-    });
-    TM.SCORING_MITIGATORS.forEach(function (k) {
-      out.push('<tr><td>' + esc(factorLabels[k]) + '</td><td class="num">−' + esc(p.mitigatorPoints[k]) + '</td></tr>');
-    });
-    TM.STRIDE_ORDER.forEach(function (c) {
-      if (!p.categoryPoints[c]) return;
-      out.push('<tr><td>Category adjustment: ' + c + ' — ' + esc(TM.STRIDE[c].name) + '</td><td class="num">' +
-        (p.categoryPoints[c] > 0 ? '+' : '') + esc(p.categoryPoints[c]) + '</td></tr>');
-    });
-    TM.HARM_SEVERITY.forEach(function (level) {
-      var pts = (p.harmSeverityPoints && p.harmSeverityPoints[level]) || 0;
-      if (!pts) return;
-      out.push('<tr><td>Patient-safety threat, severity of harm: ' + esc(level) + '</td><td class="num">+' +
-        esc(pts) + '</td></tr>');
-    });
-    out.push('</tbody></table>');
-    out.push('<p class="muted">A threat that can reach the patient is weighted by the severity of the harm it could ' +
-      'cause, not only by the data it touches — which is the point of doing this for a medical device rather than ' +
-      'for an IT system.</p>');
-
-    var overrides = Object.keys(p.ruleScores || {});
-    if (overrides.length) {
-      out.push('<p>Per-rule overrides in this profile: ' +
-        overrides.map(function (id) { return '<code>' + esc(id) + '</code> → ' + esc(p.ruleScores[id]); }).join(', ') + '.</p>');
-    }
+    out.push('<p>' + esc(TM.TWO_PROCESSES.join(' ')) + '</p>');
+    out.push('<p>Each threat gets an exploitability and a security impact, each High, Medium or Low, and the security ' +
+      'risk is read from the matrix below. Exploitability starts from the access the diagram implies (an untrusted or ' +
+      'threat actor, the network, radio range, physical access, a trust boundary), rises to High for no or default ' +
+      'credentials on a reachable element or cleartext on a network assumed hostile, and drops one level for strong ' +
+      'authentication or mutual TLS on the path. An assessor can override it per threat, with a rationale. ' +
+      'The scale of a compromise (one patient or many) is recorded in the multi-patient harm view, not scored.</p>');
+    out.push(axisTable('Exploitability', p.exploitabilityLevels || TM.DEFAULT_EXPLOITABILITY_LEVELS));
+    out.push(axisTable('Security impact', p.impactLevels || TM.DEFAULT_IMPACT_LEVELS));
+    out.push(matrixHTML(a, true));
+    out.push('<p class="muted">Which STRIDE categories reach a safety function: ' +
+      TM.SAFETY_FUNCTIONS.map(function (fn) {
+        return esc(fn.short) + ' — ' + (TM.SAFETY_REACH[fn.key] || []).join(', ');
+      }).join('; ') + '. Information disclosure and repudiation do not by themselves reach the patient.</p>');
 
     out.push('<h3>CVSS v4.0</h3>');
     out.push('<p>' + (p.cvss && p.cvss.useWhenPresent
-      ? 'Where a CVSS v4.0 vector and base score have been entered for a threat, that score and its qualitative band replace the modelled rating, and the finding is labelled with its vector.'
+      ? 'Where a CVSS v4.0 vector and base score have been entered for a threat, that score and its qualitative band replace the matrix rating, and the finding is labelled with its vector. The safety hand-off is still decided from the diagram.'
       : 'CVSS v4.0 assessments are recorded but the profile is configured not to let them override the modelled rating.') +
       ' Vectors are validated against the CVSS v4.0 specification; the numeric score is entered by the assessor from the ' +
       '<a href="' + TM.CVSS4.CALCULATOR_URL + '" target="_blank" rel="noopener">NVD CVSS v4.0 calculator</a>. ' +
@@ -580,6 +580,73 @@ window.TM = window.TM || {};
     profile.levels.forEach(function (lv) { if (lv.label === label) color = lv.color; });
     return sevPill({ label: label, color: color });
   }
+  /** Exploitability x impact matrix; with counts of the threats in each cell unless `legend`. */
+  function matrixHTML(a, legend) {
+    var p = a.profile;
+    var cols = ['L', 'M', 'H'];
+    var out = ['<table class="risk-matrix"><thead><tr><th>Exploitability ↓ · Impact →</th>' +
+      cols.map(function (i) { return '<th>' + esc(TM.axisLabel(p, 'impact', i)) + ' (' + i + ')</th>'; }).join('') +
+      '</tr></thead><tbody>'];
+    TM.AXIS_KEYS.forEach(function (e) {
+      out.push('<tr><td><b>' + esc(TM.axisLabel(p, 'exploitability', e)) + ' (' + e + ')</b></td>' +
+        cols.map(function (i) {
+          var lv = TM.riskFromMatrix(p, e, i);
+          var n = a.stats.byAxis ? a.stats.byAxis[e][i] : 0;
+          return '<td style="background:' + esc(lv.color) + '1f">' + levelPill(p, lv.label) +
+            (legend ? '' : ' <span class="num">' + n + '</span>') + '</td>';
+        }).join('') + '</tr>');
+    });
+    out.push('</tbody></table>');
+    if (!legend) {
+      out.push('<p class="muted">Threats in each cell of the exploitability × security impact matrix' +
+        (a.stats.scored ? ', not counting those scored with CVSS v4.0' : '') + '. The High impact column is the ' +
+        'safety hand-off.</p>');
+    }
+    return out.join('');
+  }
+  function axisTable(title, list) {
+    return '<table><thead><tr><th>' + esc(title) + '</th><th>Meaning</th></tr></thead><tbody>' +
+      list.map(function (x) {
+        return '<tr><td><b>' + esc(x.label) + ' (' + esc(x.key) + ')</b></td><td>' + esc(x.help || '') + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+
+  /**
+   * Why the threat got its exploitability and impact, with the per-threat
+   * exploitability override (editable in the app).
+   */
+  function ratingBlock(f, interactive) {
+    var key = TM.assessmentKey(f.elementId, f.ruleId);
+    var x = f.severity.exploit, im = f.severity.impactInfo;
+    var ov = x.override;
+    var out = ['<div class="cvss-box" data-exploit-key="' + esc(key) + '">'];
+    out.push('<div class="cvss-current"><b>Exploitability ' + esc(f.exploitability) + '</b> ' +
+      (ov
+        ? '<span class="muted">override (derived ' + esc(x.derived) + '): ' + esc(ov.rationale) +
+          (ov.updated ? ' · ' + esc(ov.updated) : '') + '</span>'
+        : '<span class="muted">' + esc(x.reasons.join('; ')) + '</span>') +
+      '<div><b>Security impact ' + esc(f.impact) + '</b> <span class="muted">' + esc(im.reasons.join('; ')) + '</span></div></div>');
+    if (interactive) {
+      out.push('<button type="button" class="cvss-toggle" data-exploit-toggle>' +
+        (ov ? 'Edit exploitability override' : 'Override exploitability') + '</button>');
+      out.push('<div class="cvss-form" data-exploit-form>');
+      out.push('<div class="cvss-row"><select data-exploit-level aria-label="Exploitability"><option value="">Exploitability…</option>' +
+        TM.AXIS_KEYS.map(function (k) {
+          return '<option value="' + k + '"' + (ov && x.level === k ? ' selected' : '') + '>' + k + '</option>';
+        }).join('') + '</select>' +
+        '<input type="text" class="plain" data-exploit-rationale placeholder="Rationale (e.g. PT-2026-03 showed the port is not reachable from the ward VLAN)" value="' +
+        esc(ov ? ov.rationale : '') + '">' +
+        '<button type="button" class="btn btn-sm" data-exploit-save>Save</button>' +
+        (ov ? '<button type="button" class="btn btn-sm btn-danger" data-exploit-clear>Remove</button>' : '') + '</div>');
+      out.push('<div class="cvss-help">Exploitability is derived from the access the diagram implies. Override it only ' +
+        'with evidence the diagram cannot show. Impact, and so the safety hand-off, always follows the diagram.</div>');
+      out.push('<div class="cvss-error" data-exploit-error hidden></div>');
+      out.push('</div>');
+    }
+    out.push('</div>');
+    return out.join('');
+  }
+
   function elementList(list) {
     return list.map(function (e) { return esc(e.label); }).join(', ');
   }
@@ -638,14 +705,26 @@ window.TM = window.TM || {};
       out.push('<table><thead><tr><th>Element</th><th>Type</th><th>Safety impact</th><th>Severity of harm</th>' +
         '<th class="num">Threats</th><th>Controls in place</th></tr></thead><tbody>');
       v.multiPatient.elements.forEach(function (e) {
-        out.push('<tr><td><b>' + esc(e.label) + '</b></td><td>' + typeLabel(e.type) + '</td><td>' + fnChips(e.safety) +
+        out.push('<tr><td><b>' + esc(e.label) + '</b>' + (e.sharedSecret ? ' <span class="muted">(secret shared across devices)</span>' : '') + '</td><td>' + typeLabel(e.type) + '</td><td>' + fnChips(e.safety) +
           '</td><td>' + dash(e.harmSeverity) + '</td><td class="num">' + e.findings + '</td><td>' +
           (e.controls ? esc(e.controls) : '<span class="muted">none recorded</span>') + '</td></tr>');
       });
       out.push('</tbody></table>');
       out.push('<p class="muted">' + v.multiPatient.findings.length + ' ' +
         noun(v.multiPatient.findings.length, 'threat', 'threats') + ' in section 4 ' +
-        noun(v.multiPatient.findings.length, 'is', 'are') + ' marked <em>Multi-patient</em> and weighted accordingly.</p>');
+        noun(v.multiPatient.findings.length, 'is', 'are') + ' against these elements. Scale is recorded, not scored: ' +
+        'a compromise that reaches many patients does not raise the security risk level, but every one with a High ' +
+        'security impact is listed below so the safety file can weigh it.</p>');
+    }
+    if (v.multiPatient.harm.length) {
+      out.push('<table><thead><tr><th>Threat</th><th>Element</th><th>Security risk</th><th>Exploitability × impact</th>' +
+        '<th>Safety hand-off</th></tr></thead><tbody>');
+      v.multiPatient.harm.forEach(function (f) {
+        out.push('<tr><td><b>' + esc(f.ref) + '</b> ' + catTag(f.category) + ' ' + esc(f.title) + '</td><td>' +
+          esc(f.elementLabel) + '</td><td>' + sevPill(f.severity) + '</td><td>' + esc(axesText(f)) + '</td><td>' +
+          (f.safetyHandoff ? esc(f.handoff.ref) : 'No') + '</td></tr>');
+      });
+      out.push('</tbody></table>');
     }
     if (v.multiPatient.unanswered.length) {
       out.push('<p><span class="missing-trace">Scale of compromise not answered:</span> ' +
@@ -721,14 +800,20 @@ window.TM = window.TM || {};
     var out = [];
     out.push('<h2>8. Cybersecurity risk assessment</h2>');
     out.push('<p class="muted">The risks and controls identified by the threat model, before and after mitigation. ' +
-      'Pre-mitigation risk is the severity the model computed, or the CVSS v4.0 band where one was entered. The ' +
-      'decision, control, residual risk and evidence are recorded per threat in section 4. Security risk is rated on ' +
-      'exploitability and impact rather than on a probability of occurrence: there is no historical rate for an ' +
-      'attacker, and what a penetration tester can exploit today becomes easier over the life of the device.</p>');
+      'Pre-mitigation risk is read from the exploitability × security impact matrix, or is the CVSS v4.0 band where ' +
+      'one was entered. The decision, control, residual security risk and evidence are recorded per threat in ' +
+      'section 4. Security risk is rated on exploitability and impact rather than on a probability of occurrence: ' +
+      'there is no historical rate for an attacker, and what a penetration tester can exploit today becomes easier ' +
+      'over the life of the device. The residual security risk is re-rated with the same matrix — usually by ' +
+      'lowering exploitability; impact only drops when a control removes the path to the safety function.</p>');
+    out.push('<p class="muted">' + esc(TM.TWO_PROCESSES.join(' ')) + ' The acceptance criteria below are for ' +
+      'security risk only; safety acceptability for the ' + a.handoffs.length + ' handed-off ' +
+      noun(a.handoffs.length, 'threat', 'threats') + ' is decided in the safety risk management file and recorded ' +
+      'here as the safety disposition.</p>');
 
     out.push('<p><b>Acceptance criteria:</b> ' +
       (r.acceptableKnown
-        ? 'residual risk up to <b>' + esc(r.acceptable) + '</b> is acceptable. '
+        ? 'residual security risk up to <b>' + esc(r.acceptable) + '</b> is acceptable. '
         : '<span class="missing-trace">no acceptable level of residual risk is set.</span> ') +
       esc(meta.acceptanceCriteria || '') + '</p>');
 
@@ -747,7 +832,7 @@ window.TM = window.TM || {};
 
     if (r.treated) {
       var order = a.profile.levels.slice().reverse();
-      out.push('<table><thead><tr><th>Decided threats</th>' + order.map(function (lv) {
+      out.push('<table><thead><tr><th>Decided threats (security risk)</th>' + order.map(function (lv) {
         return '<th class="num"><span class="level-swatch" style="background:' + esc(lv.color) + '"></span>' + esc(lv.label) + '</th>';
       }).join('') + '</tr></thead><tbody><tr><td>Pre-mitigation</td>' + order.map(function (lv) {
         return '<td class="num">' + a.findings.filter(function (f) {
@@ -771,18 +856,23 @@ window.TM = window.TM || {};
         '. A control counts once testing shows it was implemented and is effective.</p>');
     }
 
-    out.push('<table><thead><tr><th>Threat</th><th>Element</th><th>Risk</th><th>Pre-mitigation</th><th>Decision</th>' +
-      '<th>Control / rationale</th><th>Residual</th><th>Evidence</th></tr></thead><tbody>');
+    out.push('<table><thead><tr><th>Threat</th><th>Element</th><th>Risk</th><th>E × I</th><th>Pre-mitigation</th>' +
+      '<th>Safety hand-off</th><th>Decision</th>' +
+      '<th>Control / rationale</th><th>Residual</th><th>Evidence</th><th>Safety disposition</th></tr></thead><tbody>');
     a.findings.forEach(function (f) {
       var t = f.treatment;
       out.push('<tr><td><b>' + esc(f.ref) + '</b></td><td>' + esc(f.elementLabel) + '</td><td>' + catTag(f.category) + ' ' +
-        esc(f.title) + '</td><td>' + sevPill(f.severity) + '</td><td>' +
+        esc(f.title) + '</td><td>' + esc(axesText(f)) + '</td><td>' + sevPill(f.severity) + '</td><td>' +
+        (f.safetyHandoff ? 'Yes · ' + esc(f.handoff.ref) : 'No') + '</td><td>' +
         (t ? esc(t.status) : '<span class="missing-trace">Open</span>') + '</td><td>' +
         (t ? [t.control, t.rationale].filter(Boolean).map(esc).join('<br>') : '') + '</td><td>' +
         (t ? (t.residual ? levelPill(a.profile, t.residual) : '<span class="muted">n/a</span>') +
           (f.residual.exceeds ? ' <span class="missing-trace">above threshold</span>' : '')
           : '<span class="muted">as pre-mitigation</span>') + '</td><td>' +
         (t ? (t.evidence ? esc(t.evidence) : (f.residual.needsEvidence ? '<span class="missing-trace">missing</span>' : '')) : '') +
+        '</td><td>' + (f.safetyHandoff
+          ? (t && t.safetyDisposition ? esc(t.safetyDisposition) : '<span class="muted">' + esc(ACCEPTABILITY) + '</span>')
+          : '<span class="muted">n/a</span>') +
         '</td></tr>');
     });
     out.push('</tbody></table>');
@@ -865,6 +955,7 @@ window.TM = window.TM || {};
         (t.evidence
           ? '<div><span class="muted">Evidence:</span> ' + esc(t.evidence) + '</div>'
           : (f.residual.needsEvidence ? '<div class="missing-trace">No verification evidence referenced</div>' : '')) +
+        (t.safetyDisposition ? '<div><span class="muted">Safety disposition:</span> ' + esc(t.safetyDisposition) + '</div>' : '') +
         '</div>');
     } else if (!interactive) {
       out.push('<div class="cvss-current muted"><b>Risk treatment</b> Open — no decision recorded, so the residual ' +
@@ -880,7 +971,7 @@ window.TM = window.TM || {};
         TM.TREATMENT_STATUSES.map(function (st) {
           return '<option' + (t && t.status === st.label ? ' selected' : '') + '>' + esc(st.label) + '</option>';
         }).join('') + '</select>' +
-        '<select data-treat-residual aria-label="Residual risk"><option value="">Residual risk…</option>' +
+        '<select data-treat-residual aria-label="Residual security risk"><option value="">Residual security risk…</option>' +
         profile.levels.slice().reverse().map(function (lv) {
           return '<option' + (t && t.residual === lv.label ? ' selected' : '') + '>' + esc(lv.label) + '</option>';
         }).join('') + '</select>' +
@@ -893,8 +984,13 @@ window.TM = window.TM || {};
         'placeholder="Rationale for the decision and the residual rating" value="' + esc(t ? t.rationale : '') + '"></div>');
       out.push('<div class="cvss-row" style="margin-top:6px"><input type="text" class="plain" data-treat-evidence ' +
         'placeholder="Verification evidence (e.g. PT-2026-03 §4.2, TC-SEC-031)" value="' + esc(t ? t.evidence : '') + '"></div>');
-      out.push('<div class="cvss-help">The severity above is the risk before mitigation. Record what was decided, the ' +
-        'control that carries it, the risk that remains, and the test evidence that the control works.</div>');
+      out.push('<div class="cvss-row" style="margin-top:6px"><input type="text" class="plain" data-treat-safety ' +
+        'placeholder="Safety disposition, optional (e.g. RC-012 added, residual safety risk acceptable per RMF rev B)" value="' +
+        esc(t ? t.safetyDisposition || '' : '') + '"></div>');
+      out.push('<div class="cvss-help">The security risk above is the risk before mitigation. Record what was decided, the ' +
+        'control that carries it, the residual security risk (re-rated on the same matrix, usually by lowering ' +
+        'exploitability), and the test evidence that the control works. For a handed-off threat, the safety ' +
+        'disposition records what the safety risk management file decided.</div>');
       out.push('<div class="cvss-error" data-treat-error hidden></div>');
       out.push('</div>');
     }
@@ -902,21 +998,34 @@ window.TM = window.TM || {};
     return out.join('');
   }
 
-  /** The patient-safety consequence panel shown inside a safety finding. */
+  /** The safety hand-off panel shown inside a finding that reaches a safety function. */
   function safetyPanel(f) {
-    var s = f.safety;
     var out = ['<div class="safety-panel">'];
-    out.push('<div class="safety-head"><b>Patient safety consequence</b> <span class="muted">' +
-      esc(s.hazardRef || '') + ' · ' + esc(s.fnLabel) + '</span></div>');
-    out.push('<div><b>Harm:</b> ' + esc(s.harm) + '</div>');
-    if (s.notes) out.push('<div><b>Hazardous situation (as modelled):</b> ' + esc(s.notes) + '</div>');
+    if (!f.safetyHandoff) {
+      var s0 = f.safety;
+      out.push('<div class="safety-head"><b>Not handed off</b> <span class="muted">' + esc(s0.fnLabel) + '</span></div>');
+      out.push('<div class="muted">' + esc(TM.STRIDE[f.category].name) + ' does not by itself reach this safety ' +
+        'function, so the security impact is not High and nothing goes to the safety file. ' + esc(s0.hazard) + '</div>');
+      out.push('</div>');
+      return out.join('');
+    }
+    var h = f.handoff;
+    out.push('<div class="safety-head"><b>Safety hand-off</b> <span class="muted">' + esc(h.ref) + ' · ' +
+      h.functions.map(function (k) { return esc(TM.safetyFunction(k).label); }).join(' · ') + '</span></div>');
+    out.push('<div><b>Harm:</b> ' + esc(h.harm) + '</div>');
+    if (h.hazardousSituation) out.push('<div><b>Hazardous situation (as modelled):</b> ' + esc(h.hazardousSituation) + '</div>');
     var bits = [];
-    if (!TM.isUnset(s.severityOfHarm)) bits.push('Severity of harm: <b>' + esc(s.severityOfHarm) + '</b>');
-    if (!TM.isUnset(s.softwareSafetyClass)) bits.push('Software safety class: ' + esc(s.softwareSafetyClass));
-    bits.push(s.fileRef
-      ? 'Safety file: <b>' + esc(s.fileRef) + '</b>'
+    bits.push(!TM.isUnset(h.severityOfHarm)
+      ? 'Severity of harm: <b>' + esc(h.severityOfHarm) + '</b> (for the safety file, not the security score)'
+      : '<span class="missing-trace">No severity of harm recorded</span>');
+    if (!TM.isUnset(h.softwareSafetyClass)) bits.push('Software safety class: ' + esc(h.softwareSafetyClass));
+    bits.push(esc(ASSUMED));
+    bits.push(h.fileRef
+      ? 'Safety file: <b>' + esc(h.fileRef) + '</b>'
       : '<span class="missing-trace">No safety file reference recorded</span>');
     out.push('<div class="muted">' + bits.join(' · ') + '</div>');
+    out.push('<div class="muted">Safety acceptability: ' + esc(ACCEPTABILITY.toLowerCase()) +
+      (f.treatment && f.treatment.safetyDisposition ? ' — ' + esc(f.treatment.safetyDisposition) : '') + '.</div>');
     out.push('</div>');
     return out.join('');
   }
@@ -940,8 +1049,8 @@ window.TM = window.TM || {};
         (current.rationale ? '<div class="muted">' + esc(current.rationale) + '</div>' : '') +
         '</div>');
     } else if (!interactive) {
-      out.push('<div class="cvss-current muted">No CVSS v4.0 score recorded; severity is from the ' +
-        'scoring profile.</div>');
+      out.push('<div class="cvss-current muted">No CVSS v4.0 score recorded; security risk is from the ' +
+        'exploitability × impact matrix.</div>');
     }
 
     if (interactive) {
@@ -1051,7 +1160,7 @@ window.TM = window.TM || {};
     }
     L.push('- **Methodology:** STRIDE per element' +
       (meta.methodologyRationale ? '. Rationale: ' + meta.methodologyRationale : ''));
-    L.push('- **Severity scale:** ' + a.profile.name +
+    L.push('- **Security risk scale:** ' + a.profile.name +
       (a.stats.scored ? ' (' + a.stats.scored + ' of ' + a.stats.total + ' threats scored with CVSS v4.0)' : ''));
     if (meta.acceptanceCriteria || a.fda.risk.acceptableKnown) {
       L.push('- **Risk acceptance:** ' +
@@ -1069,10 +1178,16 @@ window.TM = window.TM || {};
     L.push('| Trust boundaries | ' + a.stats.boundaries + ' |');
     L.push('| Assets | ' + a.stats.assets + ' |');
     L.push('| Threats identified | ' + a.stats.total + ' |');
-    L.push('| Threats affecting patient safety | ' + a.stats.safety + ' |');
+    L.push('| Threats handed off to the safety file (impact High through a safety function) | ' + a.stats.safety + ' |');
     L.push('| Safety-relevant elements | ' + a.stats.safetyElements + ' |');
     L.push('| Threats with a recorded decision and residual risk | ' + a.stats.treated + ' |');
     L.push('| Threats still open | ' + a.stats.open + ' |');
+    L.push('');
+    L.push('| Security risk | ' + a.stats.levels.map(function (lv) { return md(lv.label); }).join(' | ') + ' |');
+    L.push('| --- |' + a.stats.levels.map(function () { return ' --- |'; }).join(''));
+    L.push('| Threats | ' + a.stats.levels.map(function (lv) { return lv.count; }).join(' | ') + ' |');
+    L.push('');
+    matrixMd(L, a, false);
     L.push('');
     if (a.stats.safety) {
       L.push('| Safety impact | What a compromise does to the patient | Threats |');
@@ -1218,6 +1333,14 @@ window.TM = window.TM || {};
           L.push('#### ' + f.ref + ' · [' + f.category + '] ' + f.title + ' — **' +
             String(f.severity.label).toUpperCase() + '**');
           L.push('');
+          L.push('Exploitability **' + f.exploitability + '** × security impact **' + f.impact + '**' +
+            (f.severity.source === 'CVSS 4.0' ? ' (security risk taken from CVSS v4.0)' : '') +
+            ' · Safety hand-off: **' + handoffText(f) + '**' + (f.safetyHandoff ? ' (' + f.handoff.ref + ')' : ''));
+          L.push('');
+          L.push('_Exploitability: ' + (f.severity.exploit.override
+            ? 'override (derived ' + f.severity.exploit.derived + '): ' + f.severity.exploit.override.rationale
+            : f.severity.exploit.reasons.join('; ')) + '. Impact: ' + f.severity.impactInfo.reasons.join('; ') + '._');
+          L.push('');
           L.push('_' + TM.STRIDE[f.category].name + ' — violates ' + TM.STRIDE[f.category].property + '_');
           L.push('');
           if (f.cvss) {
@@ -1229,13 +1352,20 @@ window.TM = window.TM || {};
           L.push('');
           L.push('_' + fdaLine(f) + '_');
           L.push('');
-          if (f.safety) {
-            L.push('> **Patient safety — ' + f.safety.hazardRef + ' · ' + f.safety.fnLabel + '**  ');
-            L.push('> **Harm:** ' + f.safety.harm + '  ');
-            if (f.safety.notes) L.push('> **Hazardous situation (as modelled):** ' + f.safety.notes + '  ');
-            L.push('> Severity of harm: ' + plain(f.safety.severityOfHarm) +
-              ' · Software safety class: ' + plain(f.safety.softwareSafetyClass) +
-              ' · Safety file: ' + (f.safety.fileRef || '**missing**'));
+          if (f.safetyHandoff) {
+            var h = f.handoff;
+            L.push('> **Safety hand-off — ' + h.ref + ' · ' + h.functions.map(function (k) { return TM.safetyFunction(k).label; }).join(' · ') + '**  ');
+            L.push('> **Harm:** ' + h.harm + '  ');
+            if (h.hazardousSituation) L.push('> **Hazardous situation (as modelled):** ' + h.hazardousSituation + '  ');
+            L.push('> Severity of harm: ' + plain(h.severityOfHarm) + ' (for the safety file, not the security score)' +
+              ' · Software safety class: ' + plain(h.softwareSafetyClass) +
+              ' · ' + ASSUMED + ' · Safety file: ' + (h.fileRef || '**missing**') +
+              ' · Safety acceptability: ' + ACCEPTABILITY.toLowerCase() +
+              (f.treatment && f.treatment.safetyDisposition ? ' — ' + f.treatment.safetyDisposition : ''));
+            L.push('');
+          } else if (f.safety) {
+            L.push('> **Not handed off** — ' + TM.STRIDE[f.category].name + ' does not by itself reach the ' +
+              f.safety.fnLabel.toLowerCase() + ' function.');
             L.push('');
           }
           if (f.via) { L.push('Via data flow: ' + f.via); L.push(''); }
@@ -1250,42 +1380,49 @@ window.TM = window.TM || {};
               (f.residual.exceeds ? ' (above the acceptance threshold)' : '') +
               (t.control ? ' — Control: ' + t.control : '') +
               (t.rationale ? ' — Rationale: ' + t.rationale : '') +
-              (t.evidence ? ' — Evidence: ' + t.evidence : (f.residual.needsEvidence ? ' — **no verification evidence referenced**' : '')));
+              (t.evidence ? ' — Evidence: ' + t.evidence : (f.residual.needsEvidence ? ' — **no verification evidence referenced**' : '')) +
+              (t.safetyDisposition ? ' — Safety disposition: ' + t.safetyDisposition : ''));
             L.push('');
           }
         });
       });
     }
 
-    L.push('## 5. Patient safety traceability');
+    L.push('## 5. Safety hand-off');
+    L.push('');
+    L.push(TM.TWO_PROCESSES.join(' '));
     L.push('');
     if (!a.safetyTrace.length) {
-      L.push('No element carries a safety-relevant function, so there is nothing to trace to a safety risk ' +
+      L.push('No element carries a safety-relevant function, so nothing is handed off to a safety risk ' +
         'management file. For a medical device, revisit this.');
       L.push('');
     } else {
-      L.push('Each row is a security threat with a credible path to patient harm. Carry the hazard reference into ' +
+      L.push('Each row is a security threat whose impact is High because it can reach a safety function. It goes into ' +
         'the safety risk management file' +
         (meta.safetyDoc ? ' (' + meta.safetyDoc + (meta.safetyDocRef ? ', ' + meta.safetyDocRef : '') + ')' : '') +
-        ' so the security control and the safety risk control are the same decision.');
+        ' as a cause of the hazardous situation shown. No probability is given: the exploit is assumed to occur.');
       L.push('');
-      L.push('| Hazard ref | Threat | Element | STRIDE | Safety impact | Hazardous situation -> harm | Severity of harm | Severity | Safety file ref |');
-      L.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- |');
-      a.safetyTrace.forEach(function (row) {
-        row.findings.forEach(function (f) {
-          L.push('| ' + f.safety.hazardRef + ' | ' + f.ref + ' | ' + md(row.label) + ' | ' + f.category +
-            ' | ' + TM.safetyFunction(f.safety.fn).short + ' | ' + md(f.title) + ' -> ' + md(f.safety.harm) +
-            ' | ' + md(plain(row.severityOfHarm)) + ' | ' + String(f.severity.label).toUpperCase() +
-            ' | ' + (row.fileRef ? md(row.fileRef) : '**missing**') + ' |');
+      if (!a.handoffs.length) {
+        L.push('_No threat is handed off: none reaches a safety function as the diagram stands._');
+      } else {
+        L.push('| Hand-off ref | Threat | Element | Hazardous situation | Harm | Severity of harm (ISO 14971) | Probability | Safety file ref | Safety acceptability | Security risk |');
+        L.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+        a.handoffs.forEach(function (f) {
+          var h = f.handoff;
+          L.push('| ' + h.ref + ' | ' + f.ref + ' [' + f.category + '] ' + md(f.title) + ' | ' + md(f.elementLabel) +
+            ' | ' + md(h.hazardousSituation || 'not described') + ' | ' + md(h.harm) +
+            ' | ' + md(plain(h.severityOfHarm)) + ' | ' + ASSUMED + ' | ' + (h.fileRef ? md(h.fileRef) : '**missing**') +
+            ' | ' + ACCEPTABILITY + (f.treatment && f.treatment.safetyDisposition ? ' — ' + md(f.treatment.safetyDisposition) : '') +
+            ' | ' + String(f.severity.label).toUpperCase() + ' |');
         });
-      });
+      }
       L.push('');
 
       var cleanRows = a.safetyTrace.filter(function (r) { return !r.findings.length; });
       if (cleanRows.length) {
-        L.push('### 5.1 Safety-relevant elements with no threat raised');
+        L.push('### 5.1 Safety-relevant elements with nothing handed off');
         L.push('');
-        L.push('Record these in the safety file as justified residual risks.');
+        L.push('Record these in the safety file with the controls that make it so.');
         L.push('');
         L.push('| Element | Safety functions | Severity of harm | Controls in place | Safety file ref |');
         L.push('| --- | --- | --- | --- | --- |');
@@ -1360,6 +1497,17 @@ window.TM = window.TM || {};
       L.push('No element is marked as affecting multiple devices or patients at once.');
     }
     L.push('');
+    if (v.multiPatient.harm.length) {
+      L.push('Scale is recorded, not scored. Multi-patient threats with a High security impact:');
+      L.push('');
+      L.push('| Threat | Element | Security risk | Exploitability × impact | Safety hand-off |');
+      L.push('| --- | --- | --- | --- | --- |');
+      v.multiPatient.harm.forEach(function (f) {
+        L.push('| ' + f.ref + ' [' + f.category + '] ' + md(f.title) + ' | ' + md(f.elementLabel) + ' | ' +
+          String(f.severity.label).toUpperCase() + ' | ' + axesText(f) + ' | ' + (f.safetyHandoff ? f.handoff.ref : 'No') + ' |');
+      });
+      L.push('');
+    }
     if (v.multiPatient.unanswered.length) {
       L.push('**Scale of compromise not answered:** ' + v.multiPatient.unanswered.map(function (e) { return e.label; }).join(', ') + '.');
       L.push('');
@@ -1411,11 +1559,17 @@ window.TM = window.TM || {};
     var r = a.fda.risk;
     L.push('## 8. Cybersecurity risk assessment');
     L.push('');
-    L.push('Pre-mitigation risk is the severity the model computed (or the CVSS v4.0 band where one was entered). ' +
-      'Security risk is rated on exploitability and impact, not on a probability of occurrence.');
+    L.push('Pre-mitigation risk is read from the exploitability × security impact matrix (or is the CVSS v4.0 band ' +
+      'where one was entered). Security risk is rated on exploitability and impact, not on a probability of ' +
+      'occurrence. The residual security risk is re-rated with the same matrix, usually by lowering exploitability; ' +
+      'impact only drops when a control removes the path to the safety function.');
+    L.push('');
+    L.push(TM.TWO_PROCESSES.join(' ') + ' The acceptance criteria below are for security risk only; safety ' +
+      'acceptability for the ' + a.handoffs.length + ' handed-off ' + noun(a.handoffs.length, 'threat', 'threats') +
+      ' is decided in the safety risk management file and recorded here as the safety disposition.');
     L.push('');
     L.push('**Acceptance criteria:** ' + (r.acceptableKnown
-      ? 'residual risk up to ' + r.acceptable + ' is acceptable. '
+      ? 'residual security risk up to ' + r.acceptable + ' is acceptable. '
       : 'no acceptable level of residual risk is set. ') + (meta.acceptanceCriteria || ''));
     L.push('');
     if (r.total) {
@@ -1434,15 +1588,17 @@ window.TM = window.TM || {};
         L.push('**Mitigated, but no verification evidence referenced:** ' + r.needsEvidence.map(function (f) { return f.ref; }).join(', ') + '.');
         L.push('');
       }
-      L.push('| Threat | Element | Risk | Pre-mitigation | Decision | Control / rationale | Residual | Evidence |');
-      L.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
+      L.push('| Threat | Element | Risk | E × I | Pre-mitigation | Safety hand-off | Decision | Control / rationale | Residual | Evidence | Safety disposition |');
+      L.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
       a.findings.forEach(function (f) {
         var t = f.treatment;
-        L.push('| ' + f.ref + ' | ' + md(f.elementLabel) + ' | [' + f.category + '] ' + md(f.title) + ' | ' +
-          String(f.severity.label).toUpperCase() + ' | ' + (t ? md(t.status) : 'Open') + ' | ' +
+        L.push('| ' + f.ref + ' | ' + md(f.elementLabel) + ' | [' + f.category + '] ' + md(f.title) + ' | ' + axesText(f) + ' | ' +
+          String(f.severity.label).toUpperCase() + ' | ' + (f.safetyHandoff ? 'Yes (' + f.handoff.ref + ')' : 'No') + ' | ' +
+          (t ? md(t.status) : 'Open') + ' | ' +
           (t ? md([t.control, t.rationale].filter(Boolean).join(' — ')) : '') + ' | ' +
           (t ? residualText(f) + (f.residual.exceeds ? ' (above threshold)' : '') : 'as pre-mitigation') + ' | ' +
-          (t ? md(t.evidence || (f.residual.needsEvidence ? '**missing**' : '')) : '') + ' |');
+          (t ? md(t.evidence || (f.residual.needsEvidence ? '**missing**' : '')) : '') + ' | ' +
+          (f.safetyHandoff ? md((t && t.safetyDisposition) || ACCEPTABILITY) : 'n/a') + ' |');
       });
       L.push('');
     }
@@ -1501,37 +1657,51 @@ window.TM = window.TM || {};
     });
     L.push('');
 
-    L.push('## Appendix B · How severity was rated');
+    L.push('## Appendix B · How security risk was rated');
     L.push('');
-    L.push('Severity scale in force: **' + a.profile.name + '**' +
+    L.push('Security risk scale in force: **' + a.profile.name + '**' +
       (a.profile.description ? ' — ' + a.profile.description : ''));
     L.push('');
-    L.push('| Level | Score from |');
-    L.push('| --- | --- |');
-    a.profile.levels.slice().reverse().forEach(function (lv) {
-      L.push('| ' + md(lv.label) + ' | ' + lv.min + ' |');
-    });
+    L.push(TM.TWO_PROCESSES.join(' '));
     L.push('');
-    L.push('| Factor | Points |');
-    L.push('| --- | --- |');
-    ['info', 'low', 'medium', 'high', 'critical'].forEach(function (k) {
-      L.push('| Base rating: ' + cap(k) + ' | ' + a.profile.baseScores[k] + ' |');
+    L.push('Each threat gets an exploitability and a security impact (High, Medium or Low) and the security risk is ' +
+      'read from the matrix. Exploitability starts from the access the diagram implies, rises to High for no or ' +
+      'default credentials on a reachable element or cleartext on a network assumed hostile, and drops one level for ' +
+      'strong authentication or mutual TLS on the path; an assessor can override it per threat with a rationale. ' +
+      'Scale (one patient or many) is recorded, not scored.');
+    L.push('');
+    [['Exploitability', a.profile.exploitabilityLevels || TM.DEFAULT_EXPLOITABILITY_LEVELS],
+      ['Security impact', a.profile.impactLevels || TM.DEFAULT_IMPACT_LEVELS]].forEach(function (pair) {
+      L.push('| ' + pair[0] + ' | Meaning |');
+      L.push('| --- | --- |');
+      pair[1].forEach(function (x) { L.push('| ' + md(x.label) + ' (' + x.key + ') | ' + md(x.help || '') + ' |'); });
+      L.push('');
     });
-    TM.SCORING_AGGRAVATORS.forEach(function (k) {
-      L.push('| Aggravating: ' + k + ' | +' + a.profile.aggravatorPoints[k] + ' |');
-    });
-    TM.SCORING_MITIGATORS.forEach(function (k) {
-      L.push('| Mitigating: ' + k + ' | -' + a.profile.mitigatorPoints[k] + ' |');
-    });
+    matrixMd(L, a, true);
+    L.push('STRIDE categories that reach a safety function: ' + TM.SAFETY_FUNCTIONS.map(function (fn) {
+      return fn.short + ' — ' + (TM.SAFETY_REACH[fn.key] || []).join(', ');
+    }).join('; ') + '.');
     L.push('');
     L.push('CVSS v4.0 assessments ' + (a.profile.cvss && a.profile.cvss.useWhenPresent
-      ? 'override the modelled rating where present.'
-      : 'are recorded but do not override the modelled rating.') +
+      ? 'override the matrix rating where present; the safety hand-off is still decided from the diagram.'
+      : 'are recorded but do not override the matrix rating.') +
       ' Vectors are validated against the CVSS v4.0 specification; scores are entered from the ' +
       'NVD calculator (' + TM.CVSS4.CALCULATOR_URL + ').');
     L.push('');
     return L.join('\n');
   };
+
+  function matrixMd(L, a, legend) {
+    var p = a.profile, cols = ['L', 'M', 'H'];
+    L.push('| Exploitability \\ Impact | ' + cols.map(function (i) { return md(TM.axisLabel(p, 'impact', i)) + ' (' + i + ')'; }).join(' | ') + ' |');
+    L.push('| --- | --- | --- | --- |');
+    TM.AXIS_KEYS.forEach(function (e) {
+      L.push('| ' + md(TM.axisLabel(p, 'exploitability', e)) + ' (' + e + ') | ' + cols.map(function (i) {
+        return md(TM.riskFromMatrix(p, e, i).label) + (legend ? '' : ' — ' + a.stats.byAxis[e][i]);
+      }).join(' | ') + ' |');
+    });
+    L.push('');
+  }
 
   function md(s) { return String(s === undefined || s === null ? '' : s).replace(/\|/g, '\\|').replace(/\n+/g, ' '); }
 
@@ -1540,14 +1710,15 @@ window.TM = window.TM || {};
    * ------------------------------------------------------------------- */
   TM.buildReportCSV = function (model, a) {
     var head = ['Ref', 'Element', 'Element type', 'STRIDE', 'Category', 'Property violated',
-      'Threat title', 'Threat description', 'Severity', 'Severity source', 'Score',
+      'Threat title', 'Threat description', 'Security risk', 'Security risk source', 'Exploitability', 'Security impact',
+      'Exploitability rationale', 'Impact rationale',
       'CVSS v4.0 vector', 'CVSS v4.0 score', 'CVSS rationale',
-      'Affects patient safety', 'Safety hazard ref', 'Safety impact', 'Harm',
-      'Severity of harm', 'Safety file ref',
+      'Safety hand-off', 'Hand-off ref', 'Safety functions reached', 'Harm',
+      'Severity of harm (safety file only)', 'Safety file ref',
       'Crosses boundary', 'Via flow', 'Existing controls', 'Recommended mitigations',
       'FDA security objective', 'FDA control category', 'Lifecycle stage', 'Multi-patient harm',
-      'Security use cases', 'Decision', 'Implemented control', 'Residual risk', 'Rationale',
-      'Verification evidence', 'Data flow', 'Entry point', 'Attack surface', 'Trust boundaries crossed (IDs)', 'Marked as asset', 'Security relevance', 'Rule id'];
+      'Security use cases', 'Decision', 'Implemented control', 'Residual security risk', 'Rationale',
+      'Verification evidence', 'Safety disposition', 'Data flow', 'Entry point', 'Attack surface', 'Trust boundaries crossed (IDs)', 'Marked as asset', 'Security relevance', 'Rule id'];
     var rows = [head];
     var assetOf = {};
     a.assets.forEach(function (r) { assetOf[r.id] = r; });
@@ -1555,15 +1726,20 @@ window.TM = window.TM || {};
       rows.push([
         f.ref, f.elementLabel, typeLabel(f.elementType), f.category, TM.STRIDE[f.category].name,
         TM.STRIDE[f.category].property, f.title, f.threat,
-        String(f.severity.label).toUpperCase(), f.severity.source, f.severity.score,
+        String(f.severity.label).toUpperCase(), f.severity.source === 'model' ? 'Exploitability x impact matrix' : f.severity.source,
+        f.exploitability + (f.severity.exploit.override ? ' (override)' : ''), f.impact,
+        f.severity.exploit.override
+          ? 'Override (derived ' + f.severity.exploit.derived + '): ' + f.severity.exploit.override.rationale
+          : f.severity.exploit.reasons.join('; '),
+        f.severity.impactInfo.reasons.join('; '),
         f.cvss ? f.cvss.vector : '', f.cvss ? Number(f.cvss.score).toFixed(1) : '',
         f.cvss ? f.cvss.rationale : '',
-        f.safety ? 'Yes' : 'No',
-        f.safety ? f.safety.hazardRef : '',
-        f.safety ? TM.safetyFunction(f.safety.fn).short : '',
-        f.safety ? f.safety.harm : '',
-        f.safety ? plain(f.safety.severityOfHarm) : '',
-        f.safety ? f.safety.fileRef : '',
+        handoffText(f),
+        f.safetyHandoff ? f.handoff.ref : '',
+        f.safetyHandoff ? f.handoff.functions.map(function (k) { return TM.safetyFunction(k).short; }).join('; ') : '',
+        f.safetyHandoff ? f.handoff.harm : '',
+        f.safetyHandoff ? plain(f.handoff.severityOfHarm) : '',
+        f.safetyHandoff ? f.handoff.fileRef : '',
         (f.crossings || []).join('; '), f.via || '', f.existingControls || '',
         f.mitigations.join(' | '),
         TM.FDA.objective(f.fda.objective).label, TM.FDA.control(f.fda.control).label,
@@ -1571,6 +1747,7 @@ window.TM = window.TM || {};
         f.residual.status, f.treatment ? f.treatment.control : '',
         f.treatment ? residualText(f) : String(f.severity.label).toUpperCase(),
         f.treatment ? f.treatment.rationale : '', f.treatment ? f.treatment.evidence : '',
+        f.treatment ? f.treatment.safetyDisposition || '' : '',
         f.path.flow, f.path.entry || (f.path.reachedVia || []).join('; '), f.path.surface || '',
         f.path.boundaries.join('; '),
         assetOf[f.elementId] && assetOf[f.elementId].marked ? 'Yes' : 'No',
@@ -1582,48 +1759,49 @@ window.TM = window.TM || {};
   };
 
   /**
-   * The security-to-safety traceability matrix, as a CSV that can be pasted
-   * into or referenced from the safety risk management file. One row per
-   * safety-relevant threat, plus a row for every safety-relevant element
-   * where no threat was raised (which still needs a recorded justification).
+   * The safety hand-off table, as a CSV that can be pasted into or referenced
+   * from the safety risk management file. One row per handed-off threat, plus
+   * a row for every safety-relevant element where nothing was handed off
+   * (which still needs a recorded justification). No probability column: the
+   * exploit is assumed to occur, and acceptability is decided in that file.
    */
   TM.buildSafetyTraceCSV = function (model, a) {
     var meta = model.meta || {};
-    var head = ['Hazard ref', 'Threat ref', 'Element', 'Element type', 'Safety function',
-      'STRIDE', 'STRIDE category', 'Security threat (cause)', 'Hazardous situation',
-      'Harm', 'Severity of harm', 'Software safety class', 'Security severity',
-      'CVSS v4.0 vector', 'CVSS v4.0 score', 'Candidate risk controls',
-      'Controls already in place', 'Safety file reference', 'Threat model', 'Safety file',
-      'Decision', 'Implemented control', 'Residual security risk', 'Verification evidence'];
+    var head = ['Hand-off ref', 'Threat ref', 'Threat title', 'Element', 'Element type', 'Safety functions reached',
+      'STRIDE', 'STRIDE category', 'Hazardous situation', 'Harm', 'Severity of harm (ISO 14971)',
+      'Probability', 'Software safety class', 'Safety file reference', 'Safety acceptability',
+      'Safety disposition', 'Safety hand-off', 'Security risk', 'Exploitability', 'Security impact',
+      'CVSS v4.0 vector', 'CVSS v4.0 score', 'Candidate risk controls', 'Controls already in place',
+      'Threat model', 'Safety file', 'Decision', 'Implemented control', 'Residual security risk',
+      'Verification evidence'];
     var rows = [head];
-
+    a.handoffs.forEach(function (f) {
+      var h = f.handoff, t = f.treatment;
+      rows.push([
+        h.ref, f.ref, f.title, f.elementLabel, typeLabel(f.elementType),
+        h.functions.map(function (k) { return TM.safetyFunction(k).label; }).join('; '),
+        f.category, TM.STRIDE[f.category].name, h.hazardousSituation || h.hazard, h.harm,
+        plain(h.severityOfHarm), ASSUMED, plain(h.softwareSafetyClass), h.fileRef || 'MISSING',
+        ACCEPTABILITY,
+        t ? t.safetyDisposition || '' : '', handoffText(f),
+        String(f.severity.label).toUpperCase(), f.exploitability, f.impact,
+        f.cvss ? f.cvss.vector : '', f.cvss ? Number(f.cvss.score).toFixed(1) : '',
+        f.mitigations.join(' | '), f.existingControls || '',
+        meta.name || '', meta.safetyDoc || '',
+        f.residual.status, t ? t.control : '',
+        t ? residualText(f) : String(f.severity.label).toUpperCase(),
+        t ? t.evidence : ''
+      ]);
+    });
     a.safetyTrace.forEach(function (row) {
-      if (row.findings.length) {
-        row.findings.forEach(function (f) {
-          rows.push([
-            f.safety.hazardRef, f.ref, row.label, typeLabel(row.type),
-            TM.safetyFunction(f.safety.fn).label, f.category, TM.STRIDE[f.category].name,
-            f.title, row.notes || f.safety.hazard, f.safety.harm,
-            plain(row.severityOfHarm), plain(row.softwareSafetyClass),
-            String(f.severity.label).toUpperCase(),
-            f.cvss ? f.cvss.vector : '', f.cvss ? Number(f.cvss.score).toFixed(1) : '',
-            f.mitigations.join(' | '), row.existingControls || '',
-            row.fileRef || 'MISSING', meta.name || '', meta.safetyDoc || '',
-            f.residual.status, f.treatment ? f.treatment.control : '',
-            f.treatment ? residualText(f) : String(f.severity.label).toUpperCase(),
-            f.treatment ? f.treatment.evidence : ''
-          ]);
-        });
-      } else {
-        rows.push([
-          '', '', row.label, typeLabel(row.type),
-          row.functions.map(function (k) { return TM.safetyFunction(k).label; }).join('; '),
-          '', '', 'No security threat raised by the model',
-          row.notes || '', '', plain(row.severityOfHarm), plain(row.softwareSafetyClass),
-          '', '', '', '', row.existingControls || '',
-          row.fileRef || 'MISSING', meta.name || '', meta.safetyDoc || '', '', '', '', ''
-        ]);
-      }
+      if (row.findings.length) return;
+      rows.push([
+        '', '', 'No threat reaches a safety function of this element', row.label, typeLabel(row.type),
+        row.functions.map(function (k) { return TM.safetyFunction(k).label; }).join('; '),
+        '', '', row.notes || '', '', plain(row.severityOfHarm), '', plain(row.softwareSafetyClass),
+        row.fileRef || 'MISSING', '', '', 'No', '', '', '', '', '', '', row.existingControls || '',
+        meta.name || '', meta.safetyDoc || '', '', '', '', ''
+      ]);
     });
     return toCSV(rows);
   };

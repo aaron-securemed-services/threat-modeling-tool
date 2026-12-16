@@ -229,28 +229,42 @@ the STRIDE categories that can apply to it. For example, a **safety stop** is an
   someone who should not have it;
 - **Denial of service** — the watchdog or monitor is starved and simply never runs in time.
 
-Every safety finding states the **hazardous situation**, the **harm** in clinical terms, the
-severity of harm, and a hazard reference (`SEC-HAZ-nnn`), alongside candidate risk controls.
+Every threat that can reach a safety function is marked **Safety hand-off: Yes** and gets
+a reference (`SEC-HAZ-nnn`), with the **hazardous situation**, the **harm** in clinical
+terms and the severity of harm, alongside candidate risk controls.
 
-### 2b. Tracing to the safety risk management file
+### 2b. Two processes, one hand-off
 
-![Report section 5: the security-to-safety traceability matrix](docs/screenshot-safety-trace.png)
+FDA's premarket cybersecurity guidance (February 2026, section V.A.2), AAMI TIR57 and
+ANSI/AAMI SW96 ask for a security risk process that is **separate from, but connected to**,
+the ISO 14971 safety risk process. Each has its own scoring and its own acceptance decision;
+they are linked by a documented hand-off. The tool keeps them apart:
 
-Section 5 of the report is a **security-to-safety traceability matrix**: one row per threat
-with a credible path to patient harm.
+- **Security risk** is rated on **exploitability × security impact** (see *Score the
+  threats*). The severity of harm never enters it: changing an element's severity of harm
+  from *Catastrophic* to *Minor* changes no security risk level.
+- A threat whose impact is **High because it reaches a safety function** is **handed off** to
+  the safety risk management file as a cause of a hazardous situation. There the exploit is
+  **assumed to occur** (worst case, FDA V.A.2) — nobody can estimate how likely an attack
+  is — the severity of harm is assessed, and safety acceptability is decided.
 
-| Hazard ref | Threat | Element | STRIDE | Safety impact | Hazardous situation → harm | Severity of harm | Severity | Safety file ref |
+![Report section 5: the safety hand-off table](docs/screenshot-safety-trace.png)
+
+Section 5 of the report is the **safety hand-off table**: one row per handed-off threat.
+
+| Hand-off ref | Threat | Hazardous situation | Harm | Severity of harm (ISO 14971) | Probability | Safety file ref | Safety acceptability | Security risk |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| SEC-HAZ-006 | T-19 | Dose limit interlock | T | Safety stop | Safety limits or interlock configuration can be modified → the last barrier before harm is removed | Catastrophic | CRITICAL | RC-011, RC-012 |
+| SEC-HAZ-006 | T-19 Safety limits at Dose limit interlock can be modified | The interlock no longer constrains the programmed dose | The last barrier before harm is removed | Catastrophic | Exploit assumed to occur (worst case, FDA V.A.2) | RC-011, RC-012 | Decided in the safety risk management file | CRITICAL |
 
-Download it on its own as **Safety trace .csv** — a wider matrix with the hazardous
-situation, candidate risk controls, controls already in place, CVSS vector, and both
-document references, ready to paste into or reference from the risk management file.
+Download it on its own as **Safety trace .csv** — a wider table with candidate risk
+controls, controls already in place, exploitability and impact, CVSS vector, the safety
+disposition and both document references, ready to paste into or reference from the risk
+management file.
 
 The section also lists:
 
-- **Safety-relevant elements with no threat raised** — a result, not an absence of one.
-  These belong in the safety file as justified residual risks.
+- **Safety-relevant elements with nothing handed off** — a result, not an absence of one.
+  These belong in the safety file with the controls that make it so.
 - **Breaks in the trace** — elements that can reach the patient but have no severity of
   harm or no safety file reference, so the security finding cannot be reconciled with a
   hazard. Missing references are printed in red in the matrix itself.
@@ -304,18 +318,22 @@ FDA's recommendation and has to be justified.
   carries, protocol and detail, interface state, authentication, encryption, integrity and
   replay protection (the Appendix 2 detail).
 - **Multi-patient harm view** — every element whose *scale of compromise* is "multiple
-  devices or patients at once". Those threats are also weighted higher.
+  devices or patients at once", or that holds a secret shared across devices. Scale is
+  recorded, not scored: every multi-patient threat with a High security impact is listed.
 - **Updatability and patchability view** — the code-carrying paths end to end, and each
   process's origin, support status, update mechanism and SBOM reference.
 - **Security use case views** — one per name entered under *Security use cases*
   (Programming, Alarming, Software update…), with the elements and threats involved.
   Safety-relevant elements in no use case are listed as a gap.
 
-**Cybersecurity risk assessment (report section 8).** The severity the tool computes is
-the risk *before* mitigation. Under each threat in the report, **Record a risk treatment**
+**Cybersecurity risk assessment (report section 8).** The security risk the tool computes
+is the risk *before* mitigation. Under each threat in the report, **Record a risk treatment**
 captures the decision — mitigated by design, mitigated by a compensating control,
 transferred to the user through labeling, accepted, or not applicable — with the control,
-the **residual risk**, the rationale and the **verification evidence**. Section 8 then
+the **residual security risk** (re-rated on the same matrix, usually by lowering
+exploitability), the rationale, the **verification evidence**, and for a handed-off threat an
+optional **safety disposition**: what the safety file decided, for example "RC-012 added,
+residual safety risk acceptable per RMF rev B". Section 8 then
 shows pre- and post-mitigation side by side, counts what is still open, and calls out
 residual risks above the acceptance threshold and mitigations with no test evidence.
 Treatments are saved in the model file and appear in every export.
@@ -344,9 +362,10 @@ Press **STRIDE report**. The report contains:
 3. **STRIDE coverage matrix** — element × STRIDE, showing which categories applied and
    how many threats were raised, so students can see the systematic sweep.
 4. **Threats and mitigations** — each finding with its STRIDE category, the security
-   property it violates, a severity, the threat in plain language, concrete mitigations,
-   and for safety threats the harm, severity of harm and safety file reference.
-5. **Patient safety traceability** — the matrix described above.
+   property it violates, its exploitability, security impact and security risk, its
+   **Safety hand-off: Yes/No**, the threat in plain language, concrete mitigations, and for
+   handed-off threats the harm, severity of harm and safety file reference.
+5. **Safety hand-off** — the table described above.
 6. **Coverage gaps** — the questions nobody answered.
 7. **Security architecture views** — global system, multi-patient harm,
    updatability/patchability and security use cases.
@@ -354,51 +373,70 @@ Press **STRIDE report**. The report contains:
    and evidence for every threat.
 9. **FDA premarket alignment** — threats by security objective, control category and
    lifecycle stage, and what the model states or still owes.
-10. **Appendices** — a STRIDE reference table and an explanation of the severity rating.
+10. **Appendices** — a STRIDE reference table and an explanation of the security risk rating.
 
 Download it as **Markdown**, **HTML**, or **CSV** (one row per threat, drops straight into
 a risk register), or print to PDF.
 
 ### 4. Score the threats
 
-![The severity scoring dialog: the active profile, its levels and the editable profile JSON](docs/screenshot-scoring.png)
+![The scoring dialog: the active profile, its matrix and levels, and the editable profile JSON](docs/screenshot-scoring.png)
 
-Two scoring routes, and they can be mixed.
+Every threat gets two ratings, each High, Medium or Low, and its **security risk** is read
+from a matrix:
 
-**Your own severity scale.** Press **Scoring…** to see how severity is computed and to
-import a profile of your own — your severity names, colours, thresholds, per-category
-weights and per-rule overrides. Download the annotated template from the same dialog for a
-starting point. The profile is stored inside the threat model file, so a class or a team
-all score the same way, and the report's Appendix B prints the arithmetic in full.
+| Exploitability ↓ · Impact → | Low | Medium | High |
+| --- | --- | --- | --- |
+| **High** | Medium | High | Critical |
+| **Medium** | Low | Medium | High |
+| **Low** | Low | Low | Medium |
+
+- **Exploitability** starts from the access the diagram implies. *High*: reachable by an
+  untrusted or threat actor, the network, radio range or casual physical access, with free
+  tools and public information — no or default credentials, or cleartext on a network
+  assumed hostile, count here. *Medium*: needs a prior step, an authenticated low-privilege
+  account, or unsupervised physical access. *Low*: insider access, specialist equipment or a
+  long chain of steps. Strong authentication or mutual TLS on the path drops it one level.
+  An assessor can **override** it per threat in the report, with a rationale.
+- **Security impact** is *High* when the threat can affect patient safety: the element has
+  a safety function and the STRIDE category reaches it (control, alarms and safety stops
+  are reached by S, T, D and E; clinical data by S, T and D; care delivery by D). That is
+  also the safety hand-off. *Medium*: Restricted or Confidential data or credentials, or a
+  device function with no safety effect. *Low*: no meaningful effect.
+- Scale (one patient or many) is recorded in the multi-patient harm view, not scored.
+- Teaching prompts stay at the lowest level (*Info*).
+
+**Your own scale.** Press **Scoring…** to see the matrix in force and to import a profile
+of your own — your level names and colours, your matrix, and the wording of each axis.
+Download the annotated template from the same dialog for a starting point. The profile is
+stored inside the threat model file, so a class or a team all score the same way, and the
+report's Appendix B prints it in full.
 
 ```jsonc
 {
   "name": "ACME three-tier scale",
-  "levels": [                                   // mapped from the computed score
-    { "label": "Note",     "color": "#7d8ba6", "min": 0   },
-    { "label": "Issue",    "color": "#cbb01f", "min": 3   },
-    { "label": "Escalate", "color": "#c62828", "min": 4.5 }
+  "levels": [                                   // ordered by "min", lowest first
+    { "label": "Note",     "color": "#7d8ba6", "min": 0 },
+    { "label": "Issue",    "color": "#cbb01f", "min": 1 },
+    { "label": "Escalate", "color": "#c62828", "min": 2 }
   ],
-  "baseScores":       { "info": 1, "low": 2, "medium": 3, "high": 4, "critical": 6 },
-  "categoryPoints":   { "I": 0.5, "E": 0.5 },   // weight STRIDE categories differently
-  "aggravatorPoints": { "patientSafety": 0.5, "sensitiveData": 0.5,
-                        "externalExposure": 0.5, "markedAsset": 0.5,
-                        "safetyCriticalDoS": 0.5, "multiPatientHarm": 0.5 },
-  "mitigatorPoints":  { "publicData": 0.5, "lowAvailabilityNeed": 0.5 },
-  "harmSeverityPoints": {                       // weight by how bad the harm could be
-    "Serious — injury needing professional intervention": 1,
-    "Catastrophic — patient death": 2
+  "matrix": {                                   // rows: exploitability, columns: impact
+    "H": { "L": "Issue", "M": "Escalate", "H": "Escalate" },
+    "M": { "L": "Note",  "M": "Issue",    "H": "Escalate" },
+    "L": { "L": "Note",  "M": "Note",     "H": "Issue" }
   },
-  "ruleScores":       { "ds-i-rest": 6 },       // override individual rules by id
-  "cvss":             { "useWhenPresent": true }
+  "exploitabilityLevels": [ { "key": "H", "label": "Easy", "help": "…" } ],   // optional wording
+  "impactLevels":         [ { "key": "H", "label": "Patient safety", "help": "…" } ],
+  "cvss": { "useWhenPresent": true }
 }
 ```
 
-Score = base rating of the rule + category points + aggravating context − mitigating
-context + severity of harm (for patient-safety threats), mapped onto the highest level
-whose `min` it reaches. Invalid profiles are
-rejected with a specific reason rather than silently half-applied, and a bad profile inside
-a model file never stops the file from opening.
+Invalid profiles are rejected with a specific reason rather than silently half-applied, and
+a bad profile inside a model file never stops the file from opening. A profile from an
+earlier version still opens: its `harmSeverityPoints` are ignored with a visible warning
+(severity of harm belongs to the safety file), its points and per-rule overrides no longer
+change a rating, and if it has no `matrix` the built-in one is mapped onto its levels by
+rank.
 
 **CVSS v4.0.** Any individual threat in the report can carry a CVSS v4.0 assessment. Build
 the vector in the [NVD CVSS v4.0 calculator](https://nvd.nist.gov/vuln-metrics/cvss/v4-calculator),
@@ -406,8 +444,8 @@ then paste the vector and the score it produced into the finding, with an option
 how it was rated. The vector is validated metric by metric against the v4.0 specification
 (all eleven mandatory base metrics, plus threat, environmental and supplemental metrics);
 the numeric score is taken as entered. Its band — None, Low, Medium, High, Critical —
-replaces the modelled severity, which you can turn off under **Scoring…** if you would
-rather keep both views. Vectors, scores and notes are saved with the model and appear in
+replaces the matrix rating, which you can turn off under **Scoring…** if you would
+rather keep both views. The safety hand-off is still decided from the diagram. Vectors, scores and notes are saved with the model and appear in
 the Markdown, HTML and CSV exports.
 
 This tool deliberately does not reimplement the CVSS 4.0 scoring tables: the score comes
@@ -456,10 +494,11 @@ raise the risk of every flow that crosses them.
 On top of that, every safety-relevant function an element declares is analysed for the
 patient-safety hazards a compromise creates, in the STRIDE categories where that makes
 sense — device control under S/T/R/D/E, alarms under S/T/R/D, safety stops under T/E/D.
-This is the layer the standards are asking for: MDCG 2019-16 and IEC 81001-5-1 both
-require security risk management to be integrated with safety risk management under
-ISO 14971, and FDA guidance asks for exploitability and **impact on patient safety** to be
-assessed together rather than for security to be scored on its own.
+Security risk and safety risk stay in their own processes, connected by the hand-off: FDA
+V.A.2, AAMI TIR57 and SW96 (and MDCG 2019-16 and IEC 81001-5-1 in Europe) ask for security
+risk management that feeds ISO 14971 rather than replaces it. Patient safety is the most
+severe kind of security impact, but how severe the harm is, and whether the safety risk is
+acceptable, is decided in the safety file.
 
 Some threats belong to an element but are only visible on a flow — an unauthenticated
 inbound call, for example, is a *spoofing* problem for the process receiving it. Those
@@ -467,16 +506,15 @@ findings are attached to the receiving element and cite the flow they came in on
 
 ### How risk is rated
 
-Each rule carries a base rating, adjusted by diagram context. Aggravating factors are:
-confidential or regulated data; an internet-facing or anonymous-facing element, or a flow
-crossing an external boundary; the element being marked as an asset; a compromise that
-reaches multiple devices or patients at once; and, for denial-of-service, a
-safety-critical availability need. Under the built-in scale two of
-those raise the rating one step, and **Critical** is reserved for threats critical in
-themselves or carrying three; public data or a low availability need lowers it one. All of
-those numbers are editable — see *Score the threats* above. The ratings are a starting
-point for discussion, not a substitute for a risk acceptance process — which is itself
-worth saying out loud in class.
+Security risk = exploitability × security impact, read from the matrix in *Score the
+threats*. Exploitability comes from the access the diagram implies — threat actors and
+untrusted entities, exposure, trust boundaries, radio and physical protocols, service and
+debug interfaces — raised for missing or default credentials and cleartext on a hostile
+network, lowered for strong authentication or mutual TLS. Impact comes from the safety
+functions the STRIDE category reaches, then data classification, credentials and
+availability need. The severity of harm is deliberately not an input. The ratings are a
+starting point for discussion, not a substitute for a risk acceptance process — which is
+itself worth saying out loud in class.
 
 ---
 
@@ -568,8 +606,8 @@ crosses. Adding a new category to ask about is a matter of appending to `TM.FIEL
 `js/model.js` — the properties panel, the report and the coverage gap list all build
 themselves from that catalogue.
 
-A rule's `id` is also its handle in a scoring profile's `ruleScores`, so a rule can be
-re-rated without touching the code. Rule ids are included in the CSV export.
+Rule ids are included in the CSV export. A rule's base rating no longer sets the security
+risk; only a `risk: 'info'` rating matters, keeping a teaching prompt at the lowest level.
 
 Patient-safety rules live in a second array in the same file and carry the safety function
 they apply to, plus the clinical harm they produce:
@@ -587,7 +625,8 @@ they apply to, plus the clinical harm they produce:
 ```
 
 Adding a safety function to `TM.SAFETY_FUNCTIONS` in `js/model.js` extends the properties
-panel, the diagram badge, the report summary and the traceability matrix at once.
+panel, the diagram badge, the report summary and the safety hand-off table at once. Say
+which STRIDE categories reach it in `TM.SAFETY_REACH` in `js/stride.js`.
 
 ### Adding a worked example
 
