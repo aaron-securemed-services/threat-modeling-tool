@@ -1827,6 +1827,14 @@ window.TM = window.TM || {};
   }
 
   TM.buildScenarios = function (model, findings, surface, profile) {
+    var mode = TM.scenarioMode(model);
+    if (mode === TM.SCENARIO_NONE) {
+      return {
+        mode: mode, entries: [], chains: [], all: [], offPath: [],
+        stats: { total: 0, entries: 0, chains: 0, chainTargets: 0, byLevel: {}, covered: 0, safety: 0 }
+      };
+    }
+    var withChains = mode === TM.SCENARIO_CHAINS;
     var byElement = {};
     findings.forEach(function (f) { (byElement[f.elementId] = byElement[f.elementId] || []).push(f); });
     var node = function (id) { return TM.nodeById(model, id); };
@@ -1906,14 +1914,14 @@ window.TM = window.TM || {};
       }
     });
 
-    var targets = model.nodes.filter(function (n) {
+    var targets = !withChains ? [] : model.nodes.filter(function (n) {
       return hop(n) && !landing[n.id] && best[n.id] && TM.safetyFunctionsOf(n).length;
     });
     var targetIds = {};
     targets.forEach(function (n) { targetIds[n.id] = true; });
     /* A safety flow behind the entry points joins the chain of the element it
        feeds; one that feeds nothing on a chain becomes a target of its own. */
-    var flowTargets = model.flows.filter(function (f) {
+    var flowTargets = !withChains ? [] : model.flows.filter(function (f) {
       return !entryFlows[f.id] && TM.safetyFunctionsOf(f).length && !targetIds[f.to] &&
         (landing[f.from] || best[f.from]);
     });
@@ -1993,7 +2001,7 @@ window.TM = window.TM || {};
     var levels = {};
     all.forEach(function (sc) { levels[sc.severity.label] = (levels[sc.severity.label] || 0) + 1; });
     return {
-      entries: entryScenarios, chains: chainScenarios, all: all, offPath: offPath,
+      mode: mode, entries: entryScenarios, chains: chainScenarios, all: all, offPath: offPath,
       stats: {
         total: all.length, entries: entryScenarios.length, chains: chainScenarios.length,
         chainTargets: seq, byLevel: levels,

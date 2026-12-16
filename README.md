@@ -288,6 +288,7 @@ model, and says plainly which parts live elsewhere.
 | Environment of use | Controls are judged against where the device is actually used, including the least secure network it will meet (IV.B) |
 | Assumptions, and the network assumption | A threat model should state its assumptions. FDA recommends assuming the adversary controls the network and can alter, drop and replay packets (V.A.1) |
 | Why this methodology | The rationale for the methodology chosen should accompany the threat model (V.A.1) |
+| How the report groups threats | Entry points and attack chains, entry points only, or every threat by element. Part of the methodology the rationale explains (V.A.1); chains follow the vulnerability chaining FDA lists under testing (V.C) |
 | Lifecycle considerations | Supply chain, manufacturing, deployment, interoperation, maintenance/update and decommission — risks a safety risk assessment tends to overlook (V.A.1) |
 | Risk acceptance | The scoring method before and after mitigation, and the acceptance criteria (V.A.2) |
 
@@ -526,7 +527,14 @@ therefore groups the threats into **threat scenarios**, the way an attacker meet
 No threat is dropped: every scenario lists the threats it is built from by ID, the register
 (section 4.4) keeps them all, and section 4.3 names anything on no path. For the pump that
 is 71 scenarios built from 174 threats; for the CGM lab, 110 from 385. The CSV export has a
-*Threat scenarios* column so the register can be filtered either way. [SOURCES.md](SOURCES.md)
+*Threat scenarios* column so the register can be filtered either way.
+
+Each model chooses its own grouping under *Threat model details → How the report groups
+threats*: **Entry points and attack chains** (the default), **Entry points only** (no
+chains; the parts behind the entry points are listed in section 4.3 instead), or **Every
+threat by element, no grouping** (the register alone, as section 4.1). The STRIDE sweep is
+the same in all three; only the way the report reads it changes. The choice is saved with
+the model. [SOURCES.md](SOURCES.md)
 lists every guidance document and standard behind this, with the sections the tool cites.
 
 ### How risk is rated
