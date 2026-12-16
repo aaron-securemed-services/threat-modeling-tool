@@ -239,6 +239,20 @@ window.TM = window.TM || {};
     return !(model && model.meta && model.meta.networkAssumption === TM.NETWORK_TRUSTED);
   };
 
+  /* How the report groups the threats it raises (report section 4). Every
+     element is swept with STRIDE whichever is chosen; this only decides how
+     the result is read. */
+  TM.SCENARIO_CHAINS = 'Entry points and attack chains';
+  TM.SCENARIO_ENTRY = 'Entry points only';
+  TM.SCENARIO_NONE = 'Every threat by element, no grouping';
+  TM.SCENARIO_MODES = [TM.SCENARIO_CHAINS, TM.SCENARIO_ENTRY, TM.SCENARIO_NONE];
+
+  /** The grouping a model's report uses; entry points and chains unless it says otherwise. */
+  TM.scenarioMode = function (model) {
+    var m = model && model.meta && model.meta.scenarioMode;
+    return TM.SCENARIO_MODES.indexOf(m) === -1 ? TM.SCENARIO_CHAINS : m;
+  };
+
   /* Where an attack starts: an entity of this kind is drawn as a threat actor. */
   TM.THREAT_ACTOR = 'Threat actor (where an attack starts)';
 
@@ -1384,6 +1398,9 @@ window.TM = window.TM || {};
       model.meta.networkAssumption = TM.NETWORK_HOSTILE;
     }
     if (!model.meta.lifecycle || typeof model.meta.lifecycle !== 'object') model.meta.lifecycle = {};
+    if (model.meta.scenarioMode !== undefined && TM.SCENARIO_MODES.indexOf(model.meta.scenarioMode) === -1) {
+      delete model.meta.scenarioMode;
+    }
 
     if (raw.scoring) {
       var checked = TM.validateScoring(raw.scoring);

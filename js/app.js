@@ -690,6 +690,7 @@
     var meta = state.model.meta;
     if (!meta.lifecycle || typeof meta.lifecycle !== 'object') meta.lifecycle = {};
     if (!meta.networkAssumption) meta.networkAssumption = TM.NETWORK_HOSTILE;
+    if (!meta.scenarioMode) meta.scenarioMode = TM.scenarioMode(state.model);
 
     function group(title, note) {
       var fs = document.createElement('fieldset');
@@ -762,6 +763,11 @@
       key: 'networkAssumption', label: 'Network assumption', type: 'select',
       options: TM.NETWORK_ASSUMPTIONS.map(function (v) { return { value: v, label: v }; }),
       help: 'FDA recommends assuming the adversary controls the network. Under "hostile", an element on an internal network is still analysed as reachable.'
+    });
+    add(basis, {
+      key: 'scenarioMode', label: 'How the report groups threats', type: 'select',
+      options: TM.SCENARIO_MODES.map(function (v) { return { value: v, label: v }; }),
+      help: 'Every element is swept with STRIDE whichever you choose. "Entry points and attack chains" groups the threats by where an attacker gets in, and follows chains from a foothold to the safety-relevant parts behind the entry points. "Entry points only" leaves the chains out; the parts they reach are listed as on no attack path. "Every threat by element" shows the full register alone.'
     });
     add(basis, { key: 'assumptions', label: 'Assumptions', type: 'textarea', help: 'Everything the analysis takes for granted about the system and its environment: who is trusted, what the user is expected to do, what the network provides.' });
     add(basis, { key: 'methodologyRationale', label: 'Why this methodology', type: 'textarea', help: 'Why STRIDE per element suits this device, and anything it was combined with (attack trees, kill chains, abuse cases).' });

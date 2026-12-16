@@ -1776,13 +1776,238 @@ window.TM = window.TM || {};
     stats.open = findings.filter(function (f) { return f.residual.open; }).length;
     stats.treated = findings.length - stats.open;
 
+    var scenarios = TM.buildScenarios(model, findings, surface, profile);
+
     return {
       findings: findings, gaps: gaps, notes: notes, coverage: coverage,
-      stats: stats, profile: profile,
+      stats: stats, profile: profile, scenarios: scenarios,
       safetyTrace: safetyTrace, safetyGaps: safetyGaps, handoffs: handoffs,
       attack: attackSummary(model, surface, findings),
       assets: assetSummary(model, elements, surface, findings),
       fda: fdaSummary(model, elements, findings, profile, safetyGaps)
+    };
+  };
+
+
+  /* ---------------------------------------------------------------------
+   * Threat scenarios: entry points and attack chains
+   *
+   * The engine above sweeps every element with STRIDE, which is what FDA
+   * asks the threat model to cover ("inclusive of all medical device system
+   * elements", premarket guidance V.A.1). Read one by one, that sweep is a
+   * long list of weaknesses. A threat scenario groups it the way an attacker
+   * meets it:
+   *
+   *   - At an entry point: one scenario per STRIDE category for each flow
+   *     that crosses into the system, covering the flow and the element it
+   *     lands on.
+   *   - Along an attack chain: one scenario per STRIDE category that can
+   *     reach a safety function, for each safety-relevant element that no
+   *     entry point reaches directly. The attacker gets a foothold at an entry
+   *     point first, then moves along the data flows to the target. This is
+   *     the "sequence of events" of ISO 14971 and the vulnerability chaining
+   *     FDA asks testing to exercise (V.C).
+   *
+   * Every weakness stays in the register; a scenario only points at them.
+   * Anything on no path is listed, so the coverage argument still holds.
+   * ------------------------------------------------------------------- */
+  function stepDown(level) { return level === 'H' ? 'M' : 'L'; }
+
+  function scenarioSeverity(profile, e, i) {
+    var level = TM.riskFromMatrix(profile, e, i);
+    var rank = profile.levels.indexOf(level);
+    return {
+      label: level.label, color: level.color, exploitability: e, impact: i,
+      sort: rank * 10 + (2 - TM.AXIS_KEYS.indexOf(e)) * 3 + (2 - TM.AXIS_KEYS.indexOf(i)), source: 'model'
+    };
+  }
+
+  function worstOf(list) {
+    return list.reduce(function (w, f) { return !w || f.severity.sort > w.severity.sort ? f : w; }, null);
+  }
+
+  TM.buildScenarios = function (model, findings, surface, profile) {
+    var mode = TM.scenarioMode(model);
+    if (mode === TM.SCENARIO_NONE) {
+      return {
+        mode: mode, entries: [], chains: [], all: [], offPath: [],
+        stats: { total: 0, entries: 0, chains: 0, chainTargets: 0, byLevel: {}, covered: 0, safety: 0 }
+      };
+    }
+    var withChains = mode === TM.SCENARIO_CHAINS;
+    var byElement = {};
+    findings.forEach(function (f) { (byElement[f.elementId] = byElement[f.elementId] || []).push(f); });
+    var node = function (id) { return TM.nodeById(model, id); };
+    var hop = function (n) { return !!n && (n.type === 'process' || n.type === 'datastore'); };
+    var used = {};
+
+    /* ---- entry points ---- */
+    var entryScenarios = [];
+    var entryFlowIds = {};
+    surface.entries.forEach(function (e) { entryFlowIds[e.flow.id] = true; });
+    var landing = {};          /* node id -> entry ids landing on it */
+    var entryFlows = {};
+    surface.entries.forEach(function (e) {
+      entryFlows[e.flow.id] = true;
+      var lands = [e.flow.to];
+      if (e.flow.bidirectional) lands.push(e.flow.from);
+      lands = lands.filter(function (id) { var n = node(id); return n && !TM.isThreatActor(n); });
+      lands.forEach(function (id) { (landing[id] = landing[id] || []).push(e.id); });
+      var pool = (byElement[e.flow.id] || []).slice();
+      /* A threat raised on the landing element through another entry point's
+         flow belongs to that entry point, not this one. */
+      lands.forEach(function (id) {
+        pool = pool.concat((byElement[id] || []).filter(function (f) {
+          var via = f.ruleId.indexOf(':') !== -1 ? f.ruleId.split(':').slice(1).join(':') : null;
+          return !via || via === e.flow.id || !entryFlowIds[via];
+        }));
+      });
+      TM.STRIDE_ORDER.forEach(function (c) {
+        var members = pool.filter(function (f) { return f.category === c; });
+        if (!members.length) return;
+        members.forEach(function (f) { used[f.ref] = true; });
+        var worst = worstOf(members);
+        entryScenarios.push({
+          id: e.id + '-' + c, kind: 'entry', category: c, entry: e.id, surface: e.surface,
+          title: TM.STRIDE[c].name + ' through ' + e.id + ' "' + TM.label(e.flow) + '" into ' +
+            lands.map(function (id) { return TM.label(node(id)); }).join(' and '),
+          path: [e.id + ' ' + TM.label(e.flow)].concat(lands.map(function (id) { return TM.label(node(id)); })),
+          members: members,
+          severity: { label: worst.severity.label, color: worst.severity.color, sort: worst.severity.sort,
+            exploitability: worst.exploitability, impact: worst.impact, source: worst.severity.source },
+          safety: members.some(function (f) { return f.safetyHandoff; })
+        });
+      });
+    });
+
+    /* ---- attack chains ----
+       Breadth-first from every node an entry point lands on, along the
+       direction data travels (both ways on a bidirectional flow), through
+       processes and data stores only. The shortest path wins; on a tie, the
+       easier foothold. */
+    var footholdLevel = {};
+    Object.keys(landing).forEach(function (id) {
+      var worst = (byElement[id] || []).reduce(function (lv, f) {
+        return TM.AXIS_KEYS.indexOf(f.exploitability) < TM.AXIS_KEYS.indexOf(lv) ? f.exploitability : lv;
+      }, 'L');
+      footholdLevel[id] = (byElement[id] || []).length ? worst : 'M';
+    });
+    var best = {};   /* node id -> { foothold, entry, nodes: [], flows: [] } */
+    Object.keys(landing).forEach(function (start) {
+      if (!hop(node(start))) return;
+      var seen = {}; seen[start] = true;
+      var queue = [{ id: start, nodes: [start], flows: [] }];
+      while (queue.length) {
+        var cur = queue.shift();
+        model.flows.forEach(function (f) {
+          var next = f.from === cur.id ? f.to : (f.to === cur.id ? f.from : null);
+          if (!next || seen[next] || !hop(node(next))) return;
+          seen[next] = true;
+          var step = { id: next, nodes: cur.nodes.concat(next), flows: cur.flows.concat(f.id) };
+          queue.push(step);
+          var prev = best[next];
+          var better = !prev || step.nodes.length < prev.nodes.length ||
+            (step.nodes.length === prev.nodes.length &&
+              TM.AXIS_KEYS.indexOf(footholdLevel[start]) < TM.AXIS_KEYS.indexOf(footholdLevel[prev.foothold]));
+          if (better) best[next] = { foothold: start, entry: landing[start][0], nodes: step.nodes, flows: step.flows };
+        });
+      }
+    });
+
+    var targets = !withChains ? [] : model.nodes.filter(function (n) {
+      return hop(n) && !landing[n.id] && best[n.id] && TM.safetyFunctionsOf(n).length;
+    });
+    var targetIds = {};
+    targets.forEach(function (n) { targetIds[n.id] = true; });
+    /* A safety flow behind the entry points joins the chain of the element it
+       feeds; one that feeds nothing on a chain becomes a target of its own. */
+    var flowTargets = !withChains ? [] : model.flows.filter(function (f) {
+      return !entryFlows[f.id] && TM.safetyFunctionsOf(f).length && !targetIds[f.to] &&
+        (landing[f.from] || best[f.from]);
+    });
+
+    var chainScenarios = [];
+    var seq = 0;
+    function addChain(target, route, extraFlows) {
+      seq += 1;
+      var reach = {};
+      TM.safetyFunctionsOf(target).forEach(function (k) {
+        (TM.SAFETY_REACH[k] || []).forEach(function (c) { reach[c] = true; });
+      });
+      var entry = surface.entries.filter(function (e) { return e.id === route.entry; })[0];
+      var pathLabels = [route.entry + ' ' + (entry ? TM.label(entry.flow) : '')]
+        .concat(route.nodes.map(function (id) { return TM.label(node(id)); }));
+      if (target.type === 'flow') pathLabels.push(TM.label(target));
+      var e = stepDown(footholdLevel[route.foothold] || 'M');
+      var steps = route.nodes.length - 1 + (target.type === 'flow' ? 1 : 0);
+      var pool = [];
+      var onPath = route.flows.concat(extraFlows || []);
+      if (target.type !== 'flow') pool = pool.concat(byElement[target.id] || []);
+      else onPath = onPath.concat(target.id);
+      onPath.forEach(function (fid) { if (!entryFlows[fid]) pool = pool.concat(byElement[fid] || []); });
+      pool = pool.filter(function (f, i) { return pool.indexOf(f) === i; });
+      TM.STRIDE_ORDER.forEach(function (c) {
+        var members = pool.filter(function (f) { return f.category === c; });
+        if (!members.length) return;
+        members.forEach(function (f) { used[f.ref] = true; });
+        /* Impact is High where the category reaches the target's safety
+           function; otherwise it is the worst impact among its threats. */
+        var impact = reach[c] ? 'H' : members.reduce(function (lv, f) {
+          return TM.AXIS_KEYS.indexOf(f.impact) < TM.AXIS_KEYS.indexOf(lv) ? f.impact : lv;
+        }, 'L');
+        chainScenarios.push({
+          id: 'C' + seq + '-' + c, kind: 'chain', category: c, entry: route.entry, chain: 'C' + seq,
+          title: TM.STRIDE[c].name + ' of ' + TM.label(target) + ' after a foothold at ' + TM.label(node(route.foothold)),
+          path: pathLabels, members: members,
+          severity: scenarioSeverity(profile, e, impact),
+          exploitReason: 'needs a foothold at ' + TM.label(node(route.foothold)) + ' first (' +
+            steps + (steps === 1 ? ' step' : ' steps') + ' further), so one level below that foothold',
+          safety: !!reach[c],
+          functions: TM.safetyFunctionsOf(target)
+        });
+      });
+    }
+    targets.forEach(function (n) {
+      var feeding = model.flows.filter(function (f) {
+        return f.to === n.id && !entryFlows[f.id] && TM.safetyFunctionsOf(f).length;
+      }).map(function (f) { return f.id; });
+      addChain(n, best[n.id], feeding);
+    });
+    flowTargets.forEach(function (f) {
+      var route = best[f.from] || { foothold: f.from, entry: landing[f.from][0], nodes: [f.from], flows: [] };
+      addChain(f, route, []);
+    });
+
+    /* ---- what is on no path ---- */
+    var offPath = [];
+    var seenEl = {};
+    findings.forEach(function (f) {
+      if (used[f.ref]) return;
+      if (!seenEl[f.elementId]) {
+        seenEl[f.elementId] = { elementId: f.elementId, label: f.elementLabel, type: f.elementType, findings: [] };
+        offPath.push(seenEl[f.elementId]);
+      }
+      seenEl[f.elementId].findings.push(f);
+    });
+
+    var all = entryScenarios.concat(chainScenarios);
+    all.forEach(function (sc) {
+      sc.members.sort(function (x, y) { return y.severity.sort - x.severity.sort; });
+      sc.members.forEach(function (f) {
+        f.scenarios = f.scenarios || [];
+        if (f.scenarios.indexOf(sc.id) === -1) f.scenarios.push(sc.id);
+      });
+    });
+    var levels = {};
+    all.forEach(function (sc) { levels[sc.severity.label] = (levels[sc.severity.label] || 0) + 1; });
+    return {
+      mode: mode, entries: entryScenarios, chains: chainScenarios, all: all, offPath: offPath,
+      stats: {
+        total: all.length, entries: entryScenarios.length, chains: chainScenarios.length,
+        chainTargets: seq, byLevel: levels,
+        covered: findings.length - offPath.reduce(function (n, o) { return n + o.findings.length; }, 0),
+        safety: all.filter(function (sc) { return sc.safety; }).length
+      }
     };
   };
 
