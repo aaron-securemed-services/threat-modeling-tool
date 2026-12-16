@@ -32,9 +32,11 @@
   };
 
   /* ---------------------------------------------------------------------
-   * 1. Connected infusion pump - deliberately imperfect so the generated
-   * report has something to say in every STRIDE category and in all three
-   * patient-safety classes: device control, alarms and safety stops.
+   * 1. Connected infusion pump - a realistic current design: mutual TLS,
+   * signed firmware, secure boot and per-device keys, with the gaps such
+   * products still commonly ship with, so the report has something to say in
+   * every STRIDE category and in all three patient-safety classes: device
+   * control, alarms and safety stops.
    * ------------------------------------------------------------------- */
   function infusionPumpModel() {
     var m = TM.emptyModel();
@@ -72,7 +74,8 @@
       lifecycle: {
         supplyChain: 'Pump firmware builds on a commercial RTOS and an open-source TLS library. The hospital gateway ' +
           'ships on a commercial OS image. One SBOM per release (SBOM-IP-2200).',
-        manufacturing: 'Every pump leaves the factory with the same service password and the same gateway key.',
+        manufacturing: 'Each pump is given a unique device certificate and key in its secure element at the factory, ' +
+          'and a unique service password printed on its commissioning sheet.',
         deployment: 'Commissioned by hospital biomed onto the clinical Wi-Fi. Nothing forces the service password to change.',
         interoperation: 'EHR auto-programming through the hospital gateway, and nurse call integration. Both are ' +
           'other manufacturers\' systems.',
@@ -123,12 +126,12 @@
         safetyNotes: 'Over-infusion of a high-alert medication. The controller drives the actuator directly, so any ' +
           'altered rate or programme becomes delivered therapy within one pump cycle.',
         exposure: 'Internal network',
-        privilege: 'Elevated service account',
-        inputValidation: 'Partial / deny-list',
-        resilience: 'Timeouts only',
-        authentication: 'Shared secret or API key',
-        authorization: 'Simple ownership check',
-        logging: 'Errors only',
+        privilege: 'Least privilege',
+        inputValidation: 'Strict allow-list + output encoding',
+        resilience: 'Rate limiting / quotas',
+        authentication: 'Client certificate (mTLS)',
+        authorization: 'Role-based (RBAC)',
+        logging: 'Security events logged',
         dataClassification: 'Restricted (PII / PHI / PCI)',
         criticality: 'Critical (safety / life)',
         owner: 'Device firmware team'
@@ -144,11 +147,11 @@
           'widened, or it does not get to run, nothing else stops an unsafe infusion.',
         exposure: 'Internal network',
         privilege: 'Least privilege',
-        inputValidation: 'Partial / deny-list',
-        resilience: 'None',
+        inputValidation: 'Strict allow-list + output encoding',
+        resilience: 'Timeouts only',
         authentication: 'None / anonymous',
         authorization: 'Shared credential for everyone',
-        logging: 'None',
+        logging: 'Security events logged',
         dataClassification: 'Internal',
         criticality: 'Critical (safety / life)',
         owner: 'Device firmware team'
@@ -164,11 +167,11 @@
           'goes unnoticed; injected false alarms cause alarm fatigue on the ward.',
         exposure: 'Internal network',
         privilege: 'Least privilege',
-        inputValidation: 'None',
-        resilience: 'None',
+        inputValidation: 'Strict allow-list + output encoding',
+        resilience: 'Timeouts only',
         authentication: 'None / anonymous',
         authorization: 'None',
-        logging: 'Errors only',
+        logging: 'Security events logged',
         dataClassification: 'Confidential',
         criticality: 'Critical (safety / life)',
         owner: 'Device firmware team'
@@ -184,11 +187,11 @@
           'as a legitimate dose.',
         storeKind: 'File share',
         encryptionAtRest: 'None',
-        integrity: 'None',
+        integrity: 'Constraints / checksums',
         backup: 'Tested backups with retention',
         authentication: 'Shared secret or API key',
-        authorization: 'Shared credential for everyone',
-        logging: 'None',
+        authorization: 'Role-based (RBAC)',
+        logging: 'Security events logged',
         dataClassification: 'Internal',
         criticality: 'Critical (safety / life)',
         owner: 'Pharmacy informatics'
@@ -203,8 +206,8 @@
         safetyNotes: 'Use error and spoofed identity both end in a wrong programme reaching the pump.',
         entityKind: 'Human user',
         trustLevel: 'Semi-trusted (authenticated)',
-        authentication: 'Username + password',
-        logging: 'Errors only',
+        authentication: 'Multi-factor',
+        logging: 'Security events logged',
         dataClassification: 'Restricted (PII / PHI / PCI)',
         criticality: 'High',
         owner: 'Clinical engineering'
@@ -218,8 +221,8 @@
         safetyNotes: 'Holds the credentials that can change dose limits and disable interlocks.',
         entityKind: 'Privileged user / administrator',
         trustLevel: 'Semi-trusted (authenticated)',
-        authentication: 'Shared secret or API key',
-        logging: 'None',
+        authentication: 'Username + password',
+        logging: 'Security events logged',
         dataClassification: 'Internal',
         criticality: 'High',
         owner: 'Clinical engineering'
@@ -236,11 +239,11 @@
           'reaches every pump on the ward at once.',
         exposure: 'Internal network',
         privilege: 'Elevated service account',
-        inputValidation: 'None',
-        resilience: 'None',
-        authentication: 'None / anonymous',
-        authorization: 'None',
-        logging: 'Errors only',
+        inputValidation: 'Partial / deny-list',
+        resilience: 'Rate limiting / quotas',
+        authentication: 'Client certificate (mTLS)',
+        authorization: 'Role-based (RBAC)',
+        logging: 'Security events logged',
         dataClassification: 'Restricted (PII / PHI / PCI)',
         criticality: 'Critical (safety / life)',
         owner: 'Hospital IT'
@@ -277,9 +280,9 @@
           'safety event, not a single-device one.',
         exposure: 'Internet-facing',
         privilege: 'Elevated service account',
-        inputValidation: 'Partial / deny-list',
-        resilience: 'Rate limiting / quotas',
-        authentication: 'Session token / JWT',
+        inputValidation: 'Strict allow-list + output encoding',
+        resilience: 'Rate limiting + autoscaling / WAF',
+        authentication: 'Multi-factor',
         authorization: 'Role-based (RBAC)',
         logging: 'Security events logged',
         dataClassification: 'Restricted (PII / PHI / PCI)',
@@ -295,8 +298,8 @@
         safetyFileRef: 'HAZ-013',
         storeKind: 'Object / blob storage',
         encryptionAtRest: 'Full-disk / volume',
-        integrity: 'None',
-        backup: 'Backups, never tested',
+        integrity: 'Constraints / checksums',
+        backup: 'Tested backups with retention',
         authentication: 'Session token / JWT',
         authorization: 'Role-based (RBAC)',
         logging: 'Errors only',
@@ -328,9 +331,9 @@
       encryptionInTransit: 'None (cleartext)',
       flowIntegrity: 'None',
       throttling: 'None',
-      authentication: 'Username + password',
-      authorization: 'Simple ownership check',
-      logging: 'Errors only',
+      authentication: 'Multi-factor',
+      authorization: 'Role-based (RBAC)',
+      logging: 'Full audit trail, tamper-evident',
       dataClassification: 'Restricted (PII / PHI / PCI)',
       criticality: 'Critical (safety / life)'
     });
@@ -340,13 +343,13 @@
       harmSeverity: 'Catastrophic — patient death',
       softwareSafetyClass: 'Class C — death or serious injury possible',
       safetyFileRef: 'HAZ-004',
-      protocol: 'HTTP (cleartext)',
-      encryptionInTransit: 'None (cleartext)',
-      flowIntegrity: 'None',
-      throttling: 'None',
-      authentication: 'None / anonymous',
-      authorization: 'None',
-      logging: 'None',
+      protocol: 'HTTPS / TLS',
+      encryptionInTransit: 'Mutual TLS',
+      flowIntegrity: 'Transport (TLS) only',
+      throttling: 'Rate limited / throttled',
+      authentication: 'Client certificate (mTLS)',
+      authorization: 'Role-based (RBAC)',
+      logging: 'Security events logged',
       dataClassification: 'Restricted (PII / PHI / PCI)',
       criticality: 'Critical (safety / life)'
     });
@@ -357,13 +360,13 @@
       softwareSafetyClass: 'Class C — death or serious injury possible',
       safetyFileRef: 'HAZ-011',
       safetyNotes: 'Whatever arrives here becomes the software that drives the pump and the limits that constrain it.',
-      protocol: 'HTTP (cleartext)',
-      encryptionInTransit: 'None (cleartext)',
-      flowIntegrity: 'None',
-      throttling: 'None',
-      authentication: 'Shared secret or API key',
-      authorization: 'Shared credential for everyone',
-      logging: 'Errors only',
+      protocol: 'HTTPS / TLS',
+      encryptionInTransit: 'Mutual TLS',
+      flowIntegrity: 'Transport (TLS) only',
+      throttling: 'Timeouts only',
+      authentication: 'Client certificate (mTLS)',
+      authorization: 'Role-based (RBAC)',
+      logging: 'Security events logged',
       dataClassification: 'Internal',
       criticality: 'Critical (safety / life)'
     });
@@ -420,7 +423,7 @@
       protocol: 'HTTP (cleartext)',
       encryptionInTransit: 'None (cleartext)',
       flowIntegrity: 'None',
-      throttling: 'None',
+      throttling: 'Timeouts only',
       authentication: 'Shared secret or API key',
       authorization: 'None',
       logging: 'Errors only',
@@ -432,13 +435,13 @@
       safetyFunctions: ['safetyStop'],
       harmSeverity: 'Catastrophic — patient death',
       safetyFileRef: 'HAZ-009',
-      protocol: 'SMB / NFS file share',
-      encryptionInTransit: 'None (cleartext)',
-      flowIntegrity: 'None',
+      protocol: 'HTTPS / TLS',
+      encryptionInTransit: 'TLS (server authenticated)',
+      flowIntegrity: 'Transport (TLS) only',
       throttling: 'None',
-      authentication: 'Shared secret or API key',
-      authorization: 'Shared credential for everyone',
-      logging: 'None',
+      authentication: 'Username + password',
+      authorization: 'Role-based (RBAC)',
+      logging: 'Security events logged',
       dataClassification: 'Internal',
       criticality: 'High'
     });
@@ -449,11 +452,11 @@
       softwareSafetyClass: 'Class C — death or serious injury possible',
       safetyFileRef: 'HAZ-011',
       protocol: 'HTTPS / TLS',
-      encryptionInTransit: 'TLS (server authenticated)',
+      encryptionInTransit: 'Mutual TLS',
       flowIntegrity: 'Transport (TLS) only',
       throttling: 'Timeouts only',
-      authentication: 'Shared secret or API key',
-      authorization: 'Shared credential for everyone',
+      authentication: 'Client certificate (mTLS)',
+      authorization: 'Role-based (RBAC)',
       logging: 'Security events logged',
       dataClassification: 'Internal',
       criticality: 'High'
@@ -464,10 +467,10 @@
       harmSeverity: 'Minor — temporary injury, no professional intervention',
       safetyFileRef: 'HAZ-013',
       protocol: 'HTTPS / TLS',
-      encryptionInTransit: 'TLS (server authenticated)',
+      encryptionInTransit: 'Mutual TLS',
       flowIntegrity: 'Transport (TLS) only',
       throttling: 'Timeouts only',
-      authentication: 'Shared secret or API key',
+      authentication: 'Client certificate (mTLS)',
       authorization: 'Role-based (RBAC)',
       logging: 'Errors only',
       dataClassification: 'Restricted (PII / PHI / PCI)',
@@ -614,19 +617,19 @@
         harmScope: ONE, useCases: 'Programming, Delivering therapy, Software update',
         softwareOrigin: 'Mixed — includes third-party components', componentSupport: 'Actively maintained',
         sbomRef: FIRMWARE, updateMechanism: UNSIGNED,
-        keyManagement: 'Hardcoded, default or shared across devices'
+        keyManagement: 'Unique per device, hardware-protected (secure element / TPM / HSM)', updateMechanism: 'Signed updates with rollback protection'
       },
       'Dose limit interlock': {
         harmScope: ONE, useCases: 'Delivering therapy, Drug library update',
         softwareOrigin: 'Proprietary (manufacturer-developed)', componentSupport: 'Actively maintained',
         sbomRef: FIRMWARE, updateMechanism: UNSIGNED, keyManagement: 'No keys or credentials held',
-        assetFocus: ['integrity']
+        assetFocus: ['integrity'], updateMechanism: 'Signed updates with rollback protection'
       },
       'Alarm manager': {
         harmScope: ONE, useCases: 'Alarming',
         softwareOrigin: 'Proprietary (manufacturer-developed)', componentSupport: 'Actively maintained',
         sbomRef: FIRMWARE, updateMechanism: UNSIGNED,
-        keyManagement: 'Hardcoded, default or shared across devices'
+        keyManagement: 'Unique per device, stored in software', updateMechanism: 'Signed updates with rollback protection'
       },
       'Hospital gateway': {
         harmScope: MANY, useCases: 'Programming, Alarming, Software update, Telemetry',
@@ -647,7 +650,7 @@
         harmScope: MANY, useCases: 'Software update, Drug library update, Telemetry',
         softwareOrigin: 'Mixed — includes third-party components', componentSupport: 'Actively maintained',
         sbomRef: 'SBOM-FLEET-12', updateMechanism: 'Signed updates with rollback protection',
-        keyManagement: 'Unique per device, stored in software',
+        keyManagement: 'Unique per device, hardware-protected (secure element / TPM / HSM)',
         assetFocus: ['updateability']
       },
       'Drug library (on device)': { harmScope: ONE, useCases: 'Delivering therapy, Drug library update', assetFocus: ['integrity'] },
@@ -662,11 +665,11 @@
       },
       'Auto-programming order': {
         harmScope: MANY, useCases: 'Programming', carries: ['commands'], interfaceState: IN_USE,
-        replayProtection: 'None', protocolDetail: 'HTTP/1.1, tcp/8080, JSON order'
+        replayProtection: 'Timestamp or sequence number', protocolDetail: 'HTTPS (TLS 1.3, mutual authentication), tcp/443, JSON order'
       },
       'Firmware and library push': {
         harmScope: MANY, useCases: 'Software update, Drug library update', carries: ['code'], interfaceState: IN_USE,
-        replayProtection: 'None', protocolDetail: 'HTTP/1.1, tcp/8080, image pulled on notification'
+        replayProtection: 'Timestamp or sequence number', protocolDetail: 'HTTPS (TLS 1.3, mutual authentication), tcp/443; firmware signed, drug library not yet signed'
       },
       'Requested rate check': {
         harmScope: ONE, useCases: 'Delivering therapy', carries: ['data'], interfaceState: IN_USE,
@@ -686,15 +689,15 @@
       },
       'Drug library update': {
         harmScope: ONE, useCases: 'Drug library update', carries: ['code'],
-        interfaceState: 'Service / maintenance only', replayProtection: 'None', protocolDetail: 'SMB 2, tcp/445'
+        interfaceState: 'Service / maintenance only', replayProtection: 'None', protocolDetail: 'Service tool over HTTPS, TLS 1.2, tcp/443'
       },
       'Drug library & firmware distribution': {
         harmScope: MANY, useCases: 'Software update, Drug library update', carries: ['code'], interfaceState: IN_USE,
-        replayProtection: 'Timestamp or sequence number', protocolDetail: 'TLS 1.2, tcp/443'
+        replayProtection: 'Timestamp or sequence number', protocolDetail: 'TLS 1.3, mutual authentication, tcp/443'
       },
       'Device telemetry': {
         harmScope: MANY, useCases: 'Telemetry', carries: ['data'], interfaceState: IN_USE,
-        replayProtection: 'Timestamp or sequence number', protocolDetail: 'TLS 1.2, tcp/443'
+        replayProtection: 'Timestamp or sequence number', protocolDetail: 'TLS 1.3, mutual authentication, tcp/443'
       },
       'Store events': {
         harmScope: MANY, useCases: 'Telemetry', carries: ['data'], interfaceState: IN_USE,
@@ -706,42 +709,74 @@
       }
     });
 
+    /* ---- controls already in place ------------------------------------
+     * What this design already does, in the words a reviewer would read.
+     * The gaps it leaves are the teaching targets: the drug library is not
+     * signed yet, auto-programming orders are not signed end to end, the
+     * nurse call link is legacy HTTP and the gateway OS is out of support.
+     * ----------------------------------------------------------------- */
+    var CONTROLS = {
+      'Pump controller':
+        'Secure boot from a hardware root of trust. Firmware signed by the manufacturer and checked before install, with rollback protection. Unique device certificate and key in a secure element. Accepts network orders only over mutual TLS from an enrolled gateway.',
+      'Dose limit interlock':
+        'Hard limits compiled into signed firmware; a watchdog restarts the pump into a safe stop if the check does not answer.',
+      'Hospital gateway':
+        'Mutual TLS to every pump and to the vendor cloud. Role-based admin accounts. Security events sent to the hospital SIEM. Runs on an OS image that is past end of support (see the treatment).',
+      'Vendor fleet service':
+        'Multi-factor login for staff. Firmware signing keys held in an HSM. WAF and rate limiting in front of the API.',
+      'Auto-programming order':
+        'Mutual TLS between gateway and pump. Orders are not yet signed end to end, so a compromised gateway can still send a valid-looking order.',
+      'Firmware and library push':
+        'Mutual TLS. Firmware images are signed and verified at the pump. Drug libraries are not signed until release 2.1.',
+      'Remote alarm escalation':
+        'The nurse call vendor\'s interface only accepts HTTP with a shared key. The hospital places it on a dedicated VLAN (IFU section 9.3).',
+      'Nurse (bedside)':
+        'Badge tap plus PIN at the pump.'
+    };
+    m.nodes.concat(m.flows).forEach(function (el) {
+      if (CONTROLS[el.title]) el.existingControls = CONTROLS[el.title];
+    });
+
     /* ---- risk treatment: a few threats decided, the rest left open ----
      * Enough to show pre- and post-mitigation risk side by side, a residual
      * above the acceptance threshold, and a mitigation with no evidence yet.
      * ----------------------------------------------------------------- */
-    treat(m, 'Pump controller', 'safe-control-s', {
-      status: 'Mitigated by design', residual: 'Medium',
-      control: 'SR-021 therapy commands signed by the gateway and verified at the pump; SR-022 confirmation at the pump for any rate increase',
-      rationale: 'A spoofed command is rejected at the pump, so exploitability falls from H to L; impact stays H ' +
-        'because the pump still acts on gateway commands. What remains is a compromised gateway signing key.',
+    treat(m, 'Hospital gateway', 'safe-control-t', {
+      status: 'Mitigated by design',
+      control: 'SR-021 orders signed end to end by the pharmacy system and verified at the pump; SR-022 confirmation at the pump for any rate increase',
+      residual: 'Medium',
+      rationale: 'Mutual TLS keeps an on-path attacker away from orders, but a compromised gateway can still rewrite them before they are sent. With orders signed by the pharmacy system, the gateway can drop an order but not change it undetected, so exploitability falls from M to L. Impact stays H because the pump still acts on the order.',
       evidence: 'TC-SEC-041; PT-2026-02 §5.1',
-      safetyDisposition: 'RC-021 added for HAZ-002; residual safety risk acceptable per RMF-IP-2200 rev C'
+      safetyDisposition: 'RC-021 added for HAZ-004; residual safety risk acceptable per RMF-IP-2200 rev C'
     });
-    treat(m, 'Dose limit interlock', 'safe-stop-t', {
-      status: 'Mitigated by design', residual: 'High',
+    treat(m, 'Drug library (on device)', 'safe-stop-t', {
+      status: 'Mitigated by design',
       control: 'SR-030 absolute hard limit in firmware that no drug library entry can widen',
-      rationale: 'Library tampering is bounded by the firmware limit, so exploitability falls from H to M, but soft limits can still be widened until the signed drug library ships in release 2.1.',
+      residual: 'High',
+      rationale: 'The hard limits live in signed firmware, so library tampering cannot push a dose past them. Soft limits can still be widened until the signed drug library ships in release 2.1, so the residual stays High and needs sign-off.',
       evidence: '',
       safetyDisposition: 'Open in RMF-IP-2200: HAZ-009 awaiting the signed drug library (release 2.1)'
     });
     treat(m, 'Alarm manager', 'safe-alarm-d', {
-      status: 'Mitigated by compensating control', residual: 'Medium',
+      status: 'Mitigated by compensating control',
       control: 'Audible and visual annunciation at the pump does not depend on the network path',
+      residual: 'Medium',
       rationale: 'Remote escalation can still be blocked; the bedside alarm cannot. Exploitability of a missed alarm falls to L.',
       evidence: 'TC-ALM-112',
       safetyDisposition: 'RC-014 (local annunciation) verified; residual safety risk acceptable per RMF-IP-2200 rev C'
     });
     treat(m, 'Hospital gateway', 'proc-e-unsupported', {
-      status: 'Transferred to the user (disclosed in labeling)', residual: 'High',
+      status: 'Transferred to the user (disclosed in labeling)',
       control: '',
+      residual: 'High',
       rationale: 'The gateway OS image is past end of support. Hospitals are told to isolate it on its own VLAN (IFU §9.3) until the 3.0 image ships.',
       evidence: ''
     });
-    treat(m, 'Nurse (bedside)', 'ent-r-nolog', {
-      status: 'Accepted', residual: 'Low',
+    treat(m, 'Pump controller', 'safe-control-r', {
+      status: 'Accepted',
       control: '',
-      rationale: 'Programming at the bedside is attributed through the ward\'s medication administration record rather than by the pump.',
+      residual: 'Low',
+      rationale: 'The pump logs security events, and each programme is also attributed through the ward\'s medication administration record. A tamper-evident therapy log is planned for release 2.1 but is not needed to accept this risk.',
       evidence: ''
     });
 
