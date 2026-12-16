@@ -222,11 +222,16 @@
         try {
           var opened = TM.deserialize(String(reader.result));
           var badProfile = opened.scoringErrors && opened.scoringErrors.length;
+          var profileNotes = opened.scoringWarnings && opened.scoringWarnings.length ? opened.scoringWarnings : null;
           setModel(opened, { resetHistory: true, fit: true });
           if (badProfile) {
             status('Opened ' + file.name + ' — its scoring profile was rejected, using the built-in scale.');
-            alert('This file contains a severity scoring profile that could not be used:\n\n' +
-              opened.scoringErrors.join('\n') + '\n\nThe built-in scale is being used instead.');
+            alert('This file contains a security risk scoring profile that could not be used:\n\n' +
+              opened.scoringErrors.join('\n') + '\n\nThe built-in matrix is being used instead.');
+          } else if (profileNotes) {
+            status('Opened ' + file.name + ' — parts of its scoring profile are ignored (see Scoring…).');
+            alert('Opened ' + file.name + '. Its scoring profile was loaded, with these notes:\n\n' +
+              profileNotes.join('\n\n'));
           } else {
             status('Opened ' + file.name);
           }
@@ -543,13 +548,14 @@
       var sh = document.createElement('div');
       sh.className = 'stride-hint safety-hint';
       var missing = [];
-      if (TM.isUnset((el.props || {}).harmSeverity)) missing.push('severity of harm');
+      if (TM.isUnset((el.props || {}).harmSeverity)) missing.push('severity of harm (for the hand-off)');
       if (!((el.props || {}).safetyFileRef || '').trim()) missing.push('safety file reference');
       sh.innerHTML = '<b>Reaches the patient:</b> ' +
         fns.map(function (k) {
           return '<span class="safety-flag">' + escapeHtml(TM.safetyFunction(k).short) + '</span>';
         }).join(' ') +
-        '<br>Safety hazards are analysed for each of these and traced in the report.' +
+        '<br>A threat that reaches one of these is rated High security impact and handed off to the safety file. ' +
+        'Severity of harm is used for the safety hand-off, not the security score.' +
         (missing.length ? '<br><b>Still needed for traceability:</b> ' + escapeHtml(missing.join(', ')) + '.' : '');
       body.appendChild(sh);
     }
@@ -761,7 +767,7 @@
     add(basis, { key: 'methodologyRationale', label: 'Why this methodology', type: 'textarea', help: 'Why STRIDE per element suits this device, and anything it was combined with (attack trees, kill chains, abuse cases).' });
 
     var risk = group('Risk acceptance',
-      'A threat is rated before mitigation by the model and after mitigation by you, in the report. These are the criteria the residual risk is judged against.');
+      'A threat\'s security risk is rated before mitigation by the model and after mitigation by you, in the report. These are the criteria the residual security risk is judged against. Safety risk acceptability is decided in the safety risk management file.');
     add(risk, {
       key: 'acceptableResidual', label: 'Highest acceptable residual risk', type: 'select',
       options: [{ value: '', label: TM.UNSET }].concat(TM.scoringOf(state.model).levels.map(function (lv) {
@@ -1029,15 +1035,32 @@
       if (tSave) { saveTreatment(tSave.closest('[data-treat-key]')); return; }
       var tClear = e.target.closest('[data-treat-clear]');
       if (tClear) { clearTreatment(tClear.closest('[data-treat-key]')); return; }
+
+      var xToggle = e.target.closest('[data-exploit-toggle]');
+      if (xToggle) {
+        var xForm = xToggle.parentNode.querySelector('[data-exploit-form]');
+        if (xForm) xForm.classList.toggle('open');
+        return;
+      }
+      var xSave = e.target.closest('[data-exploit-save]');
+      if (xSave) { saveExploit(xSave.closest('[data-exploit-key]')); return; }
+      var xClear = e.target.closest('[data-exploit-clear]');
+      if (xClear) { clearExploit(xClear.closest('[data-exploit-key]')); return; }
     });
 
     /* Enter in either field saves, so the form is usable without the mouse. */
     root.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter') return;
       var treat = e.target.closest && e.target.closest('[data-treat-key]');
-      if (treat && e.target.matches('[data-treat-control], [data-treat-rationale], [data-treat-evidence]')) {
+      if (treat && e.target.matches('[data-treat-control], [data-treat-rationale], [data-treat-evidence], [data-treat-safety]')) {
         e.preventDefault();
         saveTreatment(treat);
+        return;
+      }
+      var xb = e.target.closest && e.target.closest('[data-exploit-key]');
+      if (xb && e.target.matches('[data-exploit-rationale]')) {
+        e.preventDefault();
+        saveExploit(xb);
         return;
       }
       var box = e.target.closest && e.target.closest('[data-cvss-key]');
@@ -1095,7 +1118,8 @@
       residual: box.querySelector('[data-treat-residual]').value,
       control: box.querySelector('[data-treat-control]').value,
       rationale: box.querySelector('[data-treat-rationale]').value,
-      evidence: box.querySelector('[data-treat-evidence]').value
+      evidence: box.querySelector('[data-treat-evidence]').value,
+      safetyDisposition: box.querySelector('[data-treat-safety]').value
     }, levels);
     if (!made.ok) {
       errBox.hidden = false;
@@ -1123,10 +1147,48 @@
   }
 
   /* ---------------------------------------------------------------------
-   * Severity scoring profiles
+   * Exploitability override inside the report
+   * ------------------------------------------------------------------- */
+  function saveExploit(box) {
+    if (!box) return;
+    var key = box.getAttribute('data-exploit-key');
+    var errBox = box.querySelector('[data-exploit-error]');
+    var made = TM.makeExploitOverride({
+      level: box.querySelector('[data-exploit-level]').value,
+      rationale: box.querySelector('[data-exploit-rationale]').value
+    });
+    if (!made.ok) {
+      errBox.hidden = false;
+      errBox.innerHTML = made.errors.map(function (m) { return escapeHtml(m); }).join('<br>');
+      return;
+    }
+    errBox.hidden = true;
+    checkpoint();
+    state.model.exploitability = state.model.exploitability || {};
+    state.model.exploitability[key] = made.override;
+    autosave();
+    openReport({ keepScroll: true });
+    status('Exploitability set to ' + made.override.level + ' for this threat.');
+  }
+
+  function clearExploit(box) {
+    if (!box) return;
+    var key = box.getAttribute('data-exploit-key');
+    checkpoint();
+    if (state.model.exploitability) delete state.model.exploitability[key];
+    autosave();
+    openReport({ keepScroll: true });
+    status('Exploitability override removed; the diagram decides again.');
+  }
+
+  /* ---------------------------------------------------------------------
+   * Security risk scoring profiles
    * ------------------------------------------------------------------- */
   function openScoring() {
-    renderScoring(TM.serialize(TM.scoringOf(state.model)), null);
+    var notes = state.model.scoringWarnings;
+    renderScoring(TM.serialize(TM.scoringOf(state.model)), notes && notes.length
+      ? { message: 'Profile loaded from the model file.', errors: [], warnings: notes }
+      : null);
     $('scoringModal').hidden = false;
   }
 
@@ -1141,12 +1203,27 @@
       (profile.description ? '<div class="muted">' + escapeHtml(profile.description) + '</div>' : '') +
       '</div>');
 
-    html.push('<p>Severity is scored as: <b>base rating of the rule</b> + category points + points for aggravating ' +
-      'diagram context − points for mitigating context, mapped onto the levels below. Import your own profile to ' +
-      'use your organisation\'s severity names, colours, thresholds and weightings. The profile is saved inside the ' +
-      'threat model file.</p>');
+    html.push('<p>Security risk = <b>exploitability</b> × <b>security impact</b>, each High, Medium or Low, read from ' +
+      'the matrix below. Severity of harm is not an input: it is used for the safety hand-off, not the security ' +
+      'score. A threat with High impact because it reaches a safety function is handed off to the ISO 14971 safety ' +
+      'risk management file (FDA V.A.2, AAMI TIR57 / SW96). Import your own profile to use your organisation\'s ' +
+      'level names, colours, matrix and axis wording. The profile is saved inside the threat model file.</p>');
 
-    html.push('<table><thead><tr><th>Level</th><th>Applies from score</th><th>Colour</th></tr></thead><tbody>');
+    var cols = ['L', 'M', 'H'];
+    html.push('<table><thead><tr><th>Exploitability ↓ · Impact →</th>' + cols.map(function (i) {
+      return '<th>' + escapeHtml(TM.axisLabel(profile, 'impact', i)) + '</th>';
+    }).join('') + '</tr></thead><tbody>');
+    TM.AXIS_KEYS.forEach(function (e) {
+      html.push('<tr><td><b>' + escapeHtml(TM.axisLabel(profile, 'exploitability', e)) + '</b></td>' +
+        cols.map(function (i) {
+          var lv = TM.riskFromMatrix(profile, e, i);
+          return '<td><span class="level-swatch" style="background:' + escapeHtml(lv.color) + '"></span>' +
+            escapeHtml(lv.label) + '</td>';
+        }).join('') + '</tr>');
+    });
+    html.push('</tbody></table>');
+
+    html.push('<table><thead><tr><th>Level</th><th>Order</th><th>Colour</th></tr></thead><tbody>');
     profile.levels.slice().reverse().forEach(function (lv) {
       html.push('<tr><td><span class="level-swatch" style="background:' + escapeHtml(lv.color) + '"></span>' +
         escapeHtml(lv.label) + '</td><td>' + escapeHtml(String(lv.min)) + '</td><td><code>' +
@@ -1155,8 +1232,10 @@
     html.push('</tbody></table>');
 
     html.push('<h3>Profile JSON</h3>');
-    html.push('<p class="muted" style="font-size:12px">Edit here, or import a file. ' +
-      '<code>ruleScores</code> overrides the base score of individual rules by id — rule ids appear in the CSV export.</p>');
+    html.push('<p class="muted" style="font-size:12px">Edit here, or import a file. <code>matrix</code> maps ' +
+      'exploitability (rows H / M / L) and impact (columns L / M / H) to a level label; <code>exploitabilityLevels</code> ' +
+      'and <code>impactLevels</code> hold the wording of each axis. The lowest level is used for teaching prompts. ' +
+      'For a justified exception on one threat, override its exploitability in the report instead.</p>');
     html.push('<textarea id="scoringJson" spellcheck="false"></textarea>');
     html.push('<div class="scoring-actions">' +
       '<button class="btn btn-primary btn-sm" id="btnScoringApply">Apply profile</button>' +
@@ -1164,7 +1243,7 @@
       '<button class="btn btn-sm" id="btnScoringDownload">Download this profile</button>' +
       '<label class="check" style="margin:0 0 0 6px"><input type="checkbox" id="chkCvssOverride"' +
       (profile.cvss && profile.cvss.useWhenPresent ? ' checked' : '') +
-      '> CVSS scores override modelled severity</label>' +
+      '> CVSS scores override the matrix rating</label>' +
       '</div>');
 
     if (result) {
@@ -1189,9 +1268,9 @@
       checkpoint();
       state.model.scoring = null;
       autosave();
-      renderScoring(TM.serialize(TM.DEFAULT_SCORING), { message: 'Reset to the built-in scale.', errors: [] });
+      renderScoring(TM.serialize(TM.DEFAULT_SCORING), { message: 'Reset to the built-in matrix.', errors: [] });
       refreshReportIfOpen();
-      status('Severity scoring reset to the built-in scale.');
+      status('Security risk scoring reset to the built-in matrix.');
     });
     $('btnScoringDownload').addEventListener('click', function () {
       download(slug(state.model.meta.name || 'threat-model') + '-scoring-profile.json',
@@ -1206,8 +1285,8 @@
       autosave();
       renderScoring(TM.serialize(TM.scoringOf(state.model)), {
         message: e.target.checked
-          ? 'CVSS scores will override the modelled severity where present.'
-          : 'CVSS scores are recorded but will not override the modelled severity.',
+          ? 'CVSS scores will override the matrix rating where present. The safety hand-off still follows the diagram.'
+          : 'CVSS scores are recorded but will not override the matrix rating.',
         errors: []
       });
       refreshReportIfOpen();
@@ -1231,12 +1310,12 @@
     state.model.scoring = checked.profile;
     autosave();
     renderScoring(TM.serialize(checked.profile), {
-      message: 'Applied "' + checked.profile.name + '" with ' + checked.profile.levels.length + ' severity levels.',
+      message: 'Applied "' + checked.profile.name + '" with ' + checked.profile.levels.length + ' security risk levels.',
       errors: [],
       warnings: checked.warnings
     });
     refreshReportIfOpen();
-    status('Severity scoring profile applied: ' + checked.profile.name);
+    status('Security risk scoring profile applied: ' + checked.profile.name);
   }
 
   function refreshReportIfOpen() {
@@ -1289,9 +1368,10 @@
       '</ul>',
       '<h3>2. Annotate</h3>',
       '<p>Select an element and fill in the title, description and the security categories on the right. ' +
-      'The categories are the input to the report: data classification and availability need set the impact, ' +
-      'exposure and trust level set the likelihood, and the control questions (authentication, authorisation, ' +
-      'encryption, logging, validation, throttling, backup) decide which threats fire.</p>',
+      'The categories are the input to the report: safety functions, data classification and availability need set ' +
+      'the security impact; exposure, trust level, protocol and authentication set the exploitability; and the ' +
+      'control questions (authentication, authorisation, encryption, logging, validation, throttling, backup) decide ' +
+      'which threats fire.</p>',
       '<p>Leave a category on <em>not set</em> and it is reported as a coverage gap rather than assumed safe — ' +
       'that distinction is worth making explicit with a class.</p>',
       '<h3>2a. Patient safety</h3>',
@@ -1302,9 +1382,13 @@
       'reference</b> (the hazard or risk control ID in your ISO 14971 risk management file).</p>',
       '<p>Elements that can reach the patient are marked on the diagram with a red badge and a letter per function ' +
       '(C control, A alarms, S safety stop, D clinical data, T care delivery). The report analyses each of those ' +
-      'functions for the safety hazards a security compromise creates, states the <b>harm</b> in clinical terms, and ' +
-      'gives every one a hazard reference (SEC-HAZ-nnn) you can carry into the safety file. Section 5 of the report ' +
-      'is the traceability matrix, also downloadable as its own CSV.</p>',
+      'functions for the safety hazards a security compromise creates and states the <b>harm</b> in clinical terms. ' +
+      'Every threat that reaches one of those functions gets <b>Safety hand-off: Yes</b> and a reference ' +
+      '(SEC-HAZ-nnn) you carry into the safety file. Section 5 of the report is the safety hand-off table, also ' +
+      'downloadable as its own CSV.</p>',
+      '<p><b>Two processes, one hand-off.</b> ' + escapeHtml(TM.TWO_PROCESSES.join(' ')) + ' So the severity of ' +
+      'harm you set here is used for the safety hand-off, not the security score: changing it from Catastrophic to ' +
+      'Minor changes no security risk level.</p>',
       '<p>Three questions worth putting to a class for every element: could a compromise here <b>control the device ' +
       'in a way that harms the patient</b>? Could it cause <b>incorrect alarms</b> — real ones suppressed, or false ' +
       'ones injected? Could it <b>degrade a safety stop</b> so the last barrier does not engage? A "no" is an answer ' +
@@ -1320,12 +1404,15 @@
       '<li>The <b>rationale for the methodology</b>.</li>',
       '<li><b>Lifecycle considerations</b>: supply chain, manufacturing, deployment, interoperation, maintenance and ' +
       'update, and decommission — the risks a safety risk assessment tends to overlook.</li>',
-      '<li><b>Risk acceptance criteria</b>, and the highest residual risk that is acceptable.</li>',
+      '<li><b>Risk acceptance criteria</b>, and the highest residual security risk that is acceptable. Safety risk ' +
+      'acceptability is decided in the safety risk management file, not here.</li>',
       '</ul>',
       '<p>On the diagram, four sets of categories feed the security architecture views FDA asks for:</p>',
       '<ul>',
       '<li><b>Scale of compromise</b> on every element — one device and patient, or many at once — builds the ' +
-      '<b>multi-patient harm view</b> and raises the rating of the threats concerned.</li>',
+      '<b>multi-patient harm view</b>. Scale is recorded, not scored: it does not raise a security risk level, but ' +
+      'every multi-patient threat with a High security impact is listed there. A secret shared across devices ' +
+      'counts as multi-patient too.</li>',
       '<li><b>Carries</b> on a data flow (data, code, commands) and <b>Update mechanism</b> on a process build the ' +
       '<b>updatability and patchability view</b>. A flow that carries code is checked for end-to-end signing; one that ' +
       'carries commands is checked for replay protection.</li>',
@@ -1351,24 +1438,40 @@
       'FDA\'s five security objectives and eight control categories, and list what the model states and what it ' +
       'still owes.</p>',
       '<h3>3c. Risk treatment: pre- and post-mitigation</h3>',
-      '<p>The severity the tool computes is the risk <em>before</em> mitigation. Under each threat in the report, ' +
+      '<p>The security risk the tool computes is the risk <em>before</em> mitigation. Under each threat in the report, ' +
       '<b>Record a risk treatment</b> captures what was decided — mitigated by design or by a compensating control, ' +
       'transferred to the user through labeling, accepted, or not applicable — together with the control, the ' +
-      '<b>residual risk</b>, the rationale, and the <b>verification evidence</b> that shows the control works. A ' +
-      'threat with no treatment is <em>open</em>. Residual risks above your acceptance threshold, and mitigations ' +
-      'with no evidence, are called out in section 8.</p>',
-      '<h3>3a. Severity scoring</h3>',
-      '<p>The built-in scale rates each threat from the rule\'s base rating plus the diagram context. Press ' +
-      '<b>Scoring…</b> to see exactly how that arithmetic works, or to import your own profile: your own severity ' +
-      'names, colours, thresholds, per-category weights and per-rule overrides. The profile is stored inside the ' +
-      'threat model file, so a class or a team all score the same way.</p>',
+      '<b>residual security risk</b>, the rationale, and the <b>verification evidence</b> that shows the control ' +
+      'works. Re-rate the residual on the same matrix: a control usually lowers exploitability, and impact only ' +
+      'drops if the control removes the path to the safety function. For a handed-off threat, the optional ' +
+      '<b>safety disposition</b> records what the safety file decided (for example "RC-012 added, residual safety ' +
+      'risk acceptable per RMF rev B"). A threat with no treatment is <em>open</em>. Residual risks above your ' +
+      'acceptance threshold, and mitigations with no evidence, are called out in section 8.</p>',
+      '<h3>3a. Security risk: exploitability × impact</h3>',
+      '<p>Every threat gets two ratings, each High, Medium or Low, and the security risk is read from a matrix:</p>',
+      '<ul>',
+      '<li><b>Exploitability</b> starts from the access the diagram implies. <b>High</b>: reachable by an untrusted ' +
+      'or threat actor, the network, radio range or casual physical access, with free tools and public information ' +
+      '(no or default credentials, or cleartext on a network assumed hostile, count here). <b>Medium</b>: needs a ' +
+      'prior step, an authenticated low-privilege account or unsupervised physical access. <b>Low</b>: insider ' +
+      'access, specialist equipment or a long chain of steps. Strong authentication or mutual TLS on the path drops ' +
+      'it one level. You can override it per threat in the report, with a rationale.</li>',
+      '<li><b>Security impact</b>: <b>High</b> when the threat can reach a safety function of the element (control, ' +
+      'alarm, safety stop, clinical data, care delivery) — that is also the safety hand-off; <b>Medium</b> for ' +
+      'Restricted or Confidential data, credentials, or a device function with no safety effect; <b>Low</b> otherwise.</li>',
+      '<li>Matrix: H exploitability gives Medium / High / Critical for Low / Medium / High impact; M gives Low / Medium / ' +
+      'High; L gives Low / Low / Medium.</li>',
+      '</ul>',
+      '<p>Press <b>Scoring…</b> to see the matrix in force or to import your own profile: level names, colours, matrix ' +
+      'and axis wording. The profile is stored inside the threat model file, so a class or a team all score the ' +
+      'same way. An older profile still opens; its points and harm-severity weights are ignored with a warning.</p>',
       '<h3>3b. CVSS v4.0</h3>',
       '<p>Any individual threat in the report can carry a <b>CVSS v4.0</b> assessment. Build the vector in the ' +
       '<a href="' + TM.CVSS4.CALCULATOR_URL + '" target="_blank" rel="noopener">NVD calculator</a>, then paste the ' +
       'vector and the score it produced into the finding. The vector is validated metric by metric; the score is ' +
-      'taken as entered and its band (None / Low / Medium / High / Critical) replaces the modelled severity, unless ' +
-      'you turn that off under <b>Scoring…</b>. Vectors and scores are saved with the model and appear in every ' +
-      'export.</p>',
+      'taken as entered and its band (None / Low / Medium / High / Critical) replaces the matrix rating, unless ' +
+      'you turn that off under <b>Scoring…</b>. The safety hand-off still follows the diagram. Vectors and scores ' +
+      'are saved with the model and appear in every export.</p>',
       '<h3>4. Export the picture</h3>',
       '<p><b>Export PNG</b> or <b>Export SVG</b> writes the diagram, its title and the legend to a standalone image ' +
       'file. <b>Diagram PDF</b> opens the print dialog with the diagram alone, fitted to one landscape page — choose ' +
@@ -1411,40 +1514,31 @@
   function scoringTemplate() {
     return JSON.stringify({
       _readme: [
-        'Severity scoring profile for the STRIDE threat modeling tool.',
-        'Score = baseScores[rule base rating] + categoryPoints[STRIDE letter]',
-        '        + aggravatorPoints that apply - mitigatorPoints that apply',
-        '        + harmSeverityPoints[severity of harm] for patient-safety threats.',
-        'The score is then mapped onto the highest level whose "min" it reaches.',
+        'Security risk scoring profile for the STRIDE threat modeling tool.',
+        'Security risk = matrix[exploitability][impact], each axis H / M / L.',
+        'Exploitability is derived from the access the diagram implies; impact is High when a',
+        'threat reaches a safety function (which also hands it off to the safety file),',
+        'Medium for sensitive data, credentials or a non-safety function, Low otherwise.',
+        'Every matrix cell must name one of the levels. Levels are ordered by "min", lowest first;',
+        'the lowest is used for teaching prompts.',
+        'Severity of harm is NOT part of the security score: a "harmSeverityPoints" key is ignored.',
         'Keys beginning with _ are ignored.'
       ],
       name: 'Example: four-point corporate scale',
-      description: 'Replace the levels, colours and weights with your own risk standard.',
+      description: 'Replace the levels, colours, matrix and wording with your own risk standard.',
       levels: [
         { label: 'Observation', color: '#7d8ba6', min: 0 },
-        { label: 'Minor', color: '#3f9c63', min: 2 },
-        { label: 'Moderate', color: '#cbb01f', min: 3 },
-        { label: 'Major', color: '#e07b1a', min: 4 },
-        { label: 'Severe', color: '#c62828', min: 5.5 }
+        { label: 'Minor', color: '#3f9c63', min: 1 },
+        { label: 'Moderate', color: '#cbb01f', min: 2 },
+        { label: 'Major', color: '#e07b1a', min: 3 },
+        { label: 'Severe', color: '#c62828', min: 4 }
       ],
-      baseScores: { info: 1, low: 2, medium: 3, high: 4, critical: 6 },
-      categoryPoints: { S: 0, T: 0, R: 0, I: 0.5, D: 0, E: 0.5 },
-      aggravatorPoints: {
-        patientSafety: 0.5,
-        sensitiveData: 0.5,
-        externalExposure: 0.5,
-        markedAsset: 0.5,
-        safetyCriticalDoS: 0.5,
-        multiPatientHarm: 0.5
-      },
-      mitigatorPoints: { publicData: 0.5, lowAvailabilityNeed: 0.5 },
-      harmSeverityPoints: TM.HARM_SEVERITY.reduce(function (acc, level) {
-        acc[level] = TM.HARM_SEVERITY_POINTS[level];
-        return acc;
-      }, {}),
-      ruleScores: {
-        'ds-i-rest': 5,
-        'proc-e-chain': 6
+      exploitabilityLevels: TM.DEFAULT_EXPLOITABILITY_LEVELS,
+      impactLevels: TM.DEFAULT_IMPACT_LEVELS,
+      matrix: {
+        H: { L: 'Moderate', M: 'Major', H: 'Severe' },
+        M: { L: 'Minor', M: 'Moderate', H: 'Major' },
+        L: { L: 'Minor', M: 'Minor', H: 'Moderate' }
       },
       cvss: { useWhenPresent: true }
     }, null, 2);

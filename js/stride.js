@@ -78,9 +78,10 @@ window.TM = window.TM || {};
   };
 
   /* ---------------------------------------------------------------------
-   * Risk scale - the base ratings a rule may carry. How each of them turns
-   * into a number and a level is decided by the scoring profile in force
-   * (see TM.DEFAULT_SCORING and TM.validateScoring in model.js).
+   * Base ratings a rule may carry. They document how serious the rule's
+   * author thought it was; the security risk itself comes from exploitability
+   * x impact (see severityFor below and TM.DEFAULT_SCORING in model.js). Only
+   * 'info' changes the outcome: it keeps a teaching prompt at the lowest level.
    * ------------------------------------------------------------------- */
   TM.RISK_ORDER = ['info', 'low', 'medium', 'high', 'critical'];
 
@@ -1172,88 +1173,188 @@ window.TM = window.TM || {};
     };
   }
 
-  /** Which context factors apply to this threat, by profile key. */
-  function contextFactors(el, ctx, cat) {
-    return {
-      aggravators: {
-        patientSafety: false,   /* set by the caller for safety rules */
-        sensitiveData: ctx.impact >= 2,
-        externalExposure: ctx.exposureScore >= 2,
-        markedAsset: !!ctx.isAsset,
-        safetyCriticalDoS: cat === 'D' && is(el, 'criticality', 'Critical (safety / life)'),
-        multiPatientHarm: is(el, 'harmScope', TM.SCOPE_MULTI)
-      },
-      mitigators: {
-        publicData: ctx.impact === 0,
-        lowAvailabilityNeed: cat === 'D' && is(el, 'criticality', 'Low')
-      }
-    };
+  /* ---------------------------------------------------------------------
+   * Exploitability x security impact
+   *
+   * Two axes, each High / Medium / Low, read off the profile's matrix.
+   * Severity of harm is deliberately not an input: it belongs to the ISO 14971
+   * safety process, which receives the threat through the safety hand-off.
+   * ------------------------------------------------------------------- */
+
+  /* Which STRIDE categories can reach each safety function. Spoofing,
+     tampering and elevation change what a control path does; denial of
+     service removes it. Clinical data is reached by anything that makes it
+     wrong or missing; care delivery is an availability function. Information
+     disclosure and repudiation do not by themselves reach the patient. */
+  TM.SAFETY_REACH = {
+    control: ['S', 'T', 'D', 'E'],
+    alarm: ['S', 'T', 'D', 'E'],
+    safetyStop: ['S', 'T', 'D', 'E'],
+    clinicalData: ['S', 'T', 'D'],
+    careDelivery: ['D']
+  };
+
+  var RADIO = ['Bluetooth / BLE', 'NFC / RFID / proprietary RF'];
+  var PHYSICAL = ['Physical / manual transfer', 'USB / serial'];
+  var STRONG_AUTH = ['Multi-factor', 'Client certificate (mTLS)'];
+  var HARDCODED = 'Hardcoded, default or shared across devices';
+
+  function hostile(n) {
+    return !!n && (TM.isThreatActor(n) || (n.type === 'entity' && is(n, 'trustLevel', 'Untrusted (anonymous)')));
+  }
+  function semiTrusted(n) {
+    return !!n && n.type === 'entity' && is(n, 'trustLevel', 'Semi-trusted (authenticated)');
+  }
+
+  /** The data flows an attacker could use to reach this element. */
+  function pathFlows(model, el) {
+    if (el.type === 'flow') return [el];
+    return TM.flowsFor(model, el.id);
   }
 
   /**
-   * The severity of one finding.
+   * Exploitability: start from the access level the diagram implies, raise it
+   * to High for no or default credentials on a reachable element, then drop
+   * one level for strong authentication or mutual TLS on the path.
+   */
+  function exploitabilityFor(model, el, ctx, viaFlow) {
+    /* A threat raised through one inbound flow is still reached through
+       anything that can talk to the receiving element. */
+    var flows = pathFlows(model, el);
+    var why = [];
+    var level = 'L';
+    function raise(to, reason) {
+      if (TM.AXIS_KEYS.indexOf(to) < TM.AXIS_KEYS.indexOf(level)) level = to;
+      if (why.indexOf(reason) === -1) why.push(reason);
+    }
+
+    if (hostile(el)) raise('H', 'is an untrusted or threat actor');
+    if (ctx.exposureScore >= 2) raise('H', 'internet- or partner-facing, or crosses an external boundary');
+    flows.forEach(function (f) {
+      var ends = [TM.nodeById(model, f.from), TM.nodeById(model, f.to)].filter(function (n) { return n && n.id !== el.id; });
+      ends.forEach(function (n) {
+        if (hostile(n)) raise('H', 'reachable directly from ' + TM.label(n));
+        else if (semiTrusted(n)) raise('M', 'needs the account of ' + TM.label(n));
+      });
+      if (is(f, 'protocol', RADIO[0], RADIO[1])) raise('H', 'within radio range (' + val(f, 'protocol') + ')');
+      if (is(f, 'protocol', PHYSICAL[0], PHYSICAL[1])) raise('M', 'needs unsupervised physical access');
+      if (is(f, 'interfaceState', 'Service / maintenance only', 'Debug / test interface')) raise('M', 'via a ' + String(val(f, 'interfaceState')).toLowerCase().replace(' only', '') + ' interface');
+    });
+    if (ctx.exposureScore === 1) {
+      raise('M', TM.assumesHostileNetwork(model) && el.type === 'process' && is(el, 'exposure', 'Internal network')
+        ? 'on the internal network, which is assumed hostile'
+        : 'one step behind a trust boundary');
+    }
+    if (el.type === 'process' && unset(el, 'exposure') && level === 'L') {
+      raise('M', 'exposure not stated, so assumed reachable');
+    }
+    if (level === 'L') why.push('no path from outside on the diagram: needs insider access or a chain of steps');
+
+    /* Cleartext on a network assumed hostile (FDA V.A.1): an on-path attacker
+       reads or rewrites it with free tools. */
+    var wire = el.type === 'flow' ? el : viaFlow;
+    if (wire && level !== 'L' && TM.assumesHostileNetwork(model) && is(wire, 'encryptionInTransit', 'None (cleartext)') &&
+        !unset(wire, 'protocol') && !is(wire, 'protocol', PHYSICAL[0], PHYSICAL[1], 'Other')) {
+      raise('H', 'cleartext on a network assumed hostile');
+    }
+
+    /* No or default credentials make a reachable element trivially usable. */
+    var noCreds = level !== 'L' && (
+      is(el, 'authentication', 'None / anonymous') || is(el, 'keyManagement', HARDCODED) ||
+      (viaFlow && is(viaFlow, 'authentication', 'None / anonymous')));
+    if (noCreds) {
+      raise('H', is(el, 'keyManagement', HARDCODED) ? 'default or shared credentials' : 'no authentication');
+    }
+
+    /* Strong authentication on the path costs the attacker a step. */
+    var strong = is(el, 'authentication', STRONG_AUTH[0], STRONG_AUTH[1]) ||
+      ((viaFlow ? [viaFlow] : flows).length > 0 && (viaFlow ? [viaFlow] : flows).every(function (f) {
+        return is(f, 'authentication', STRONG_AUTH[0], STRONG_AUTH[1]) || is(f, 'encryptionInTransit', 'Mutual TLS');
+      }));
+    var dropped = false;
+    if (strong && !noCreds && level !== 'L') {
+      level = level === 'H' ? 'M' : 'L';
+      dropped = true;
+      why.push('one level lower: strong authentication or mutual TLS on the path');
+    }
+    return { level: level, derived: level, reasons: why, dropped: dropped };
+  }
+
+  /**
+   * Security impact. High only when a safety function of the element is
+   * reachable by this STRIDE category; that is also what hands the threat off
+   * to the safety file. Scale (one patient or many) is recorded, not scored.
+   */
+  function impactFor(el, cat, rule) {
+    var fns = TM.safetyFunctionsOf(el).filter(function (k) {
+      return (!rule.fn || rule.fn === k) && (TM.SAFETY_REACH[k] || []).indexOf(cat) !== -1;
+    });
+    if (fns.length) {
+      return {
+        level: 'H', safetyFunctions: fns,
+        reasons: ['can affect patient safety: ' + fns.map(function (k) { return TM.safetyFunction(k).short; }).join(', ')]
+      };
+    }
+    var unclassified = unset(el, 'dataClassification');
+    var dataM = sensitive(el) || unclassified;
+    var credential = is(el, 'assetKind', 'Credential / secret') ||
+      is(el, 'keyManagement', HARDCODED, 'Unique per device, stored in software');
+    var functional = el.type === 'process' || has(el, 'carries', 'commands') || has(el, 'carries', 'code');
+    var why = [];
+    if (cat === 'I' || cat === 'S' || cat === 'T' || cat === 'E') {
+      if (dataM) why.push(unclassified ? 'data not classified, so assumed sensitive' : 'Restricted or Confidential data');
+      if (credential) why.push('credentials or keys');
+      if (cat !== 'I' && functional) why.push('alters what the device does, with no safety function reached');
+    }
+    if (cat === 'D' && !is(el, 'criticality', 'Low')) {
+      why.push('loss of a function with no safety effect');
+    }
+    if (why.length) return { level: 'M', safetyFunctions: [], reasons: why };
+    return { level: 'L', safetyFunctions: [], reasons: ['no meaningful effect on the patient, the data or the function'] };
+  }
+
+  /**
+   * The security risk of one finding.
    *
    * A user-entered CVSS v4.0 assessment wins when the profile says so;
-   * otherwise the rule's base rating is scored through the profile: base
-   * points, plus per-category points, plus points for aggravating context,
-   * minus points for mitigating context.
+   * otherwise exploitability x impact is read off the profile's matrix. Both
+   * axes are computed either way, because the safety hand-off follows the
+   * diagram, not the score.
    */
-  function severityFor(profile, rule, el, ctx, cat, assessment) {
+  function severityFor(profile, rule, el, ctx, cat, assessment, override, exploit, impact) {
+    if (override) {
+      exploit = {
+        level: override.level, derived: exploit.level, reasons: exploit.reasons, dropped: exploit.dropped,
+        override: { rationale: override.rationale, updated: override.updated || '' }
+      };
+    }
+    var base = { exploitability: exploit.level, impact: impact.level, exploit: exploit, impactInfo: impact };
     if (assessment && profile.cvss && profile.cvss.useWhenPresent) {
-      return {
+      return Object.assign(base, {
         label: assessment.severity,
         color: TM.CVSS4.color(assessment.severity),
         score: assessment.score,
-        sort: 100 + assessment.score,   /* scored threats sort above modelled ones of equal weight */
+        sort: 100 + assessment.score,   /* scored threats sort above modelled ones */
         source: 'CVSS 4.0',
         vector: assessment.vector,
         rationale: assessment.rationale || ''
-      };
-    }
-
-    var base = profile.ruleScores && profile.ruleScores[rule.id] !== undefined
-      ? profile.ruleScores[rule.id]
-      : (profile.baseScores[rule.risk] !== undefined ? profile.baseScores[rule.risk] : 3);
-
-    var score = base;
-    var applied = { aggravators: [], mitigators: [] };
-
-    /* Teaching prompts stay informational however bad the surroundings are. */
-    if (rule.risk !== 'info' || profile.ruleScores[rule.id] !== undefined) {
-      score += (profile.categoryPoints && profile.categoryPoints[cat]) || 0;
-      var factors = contextFactors(el, ctx, cat);
-      /* A threat that can reach the patient is weighted by the severity of
-         the harm it could cause, not only by the data it touches. */
-      if (rule.fn) {
-        factors.aggravators.patientSafety = true;
-        var harm = val(el, 'harmSeverity');
-        var harmPoints = (profile.harmSeverityPoints && profile.harmSeverityPoints[harm]) || 0;
-        if (harmPoints) {
-          score += harmPoints;
-          applied.harmSeverity = { level: harm, points: harmPoints };
-        }
-      }
-      TM.SCORING_AGGRAVATORS.forEach(function (k) {
-        if (!factors.aggravators[k]) return;
-        score += profile.aggravatorPoints[k] || 0;
-        applied.aggravators.push(k);
-      });
-      TM.SCORING_MITIGATORS.forEach(function (k) {
-        if (!factors.mitigators[k]) return;
-        score -= profile.mitigatorPoints[k] || 0;
-        applied.mitigators.push(k);
       });
     }
-
-    var level = TM.levelForScore(profile, score);
-    return {
+    if (rule.risk === 'info') {
+      /* Teaching prompts stay informational however bad the surroundings are. */
+      var info = profile.levels[0];
+      return Object.assign(base, { label: info.label, color: info.color, score: 0, sort: 0, source: 'info' });
+    }
+    var level = TM.riskFromMatrix(profile, exploit.level, impact.level);
+    var rank = profile.levels.indexOf(level);
+    return Object.assign(base, {
       label: level.label,
       color: level.color,
-      score: Math.round(score * 100) / 100,
-      sort: score,
-      source: 'model',
-      applied: applied
-    };
+      score: exploit.level + '×' + impact.level,
+      /* rank first, then exploitability, then impact */
+      sort: rank * 10 + (2 - TM.AXIS_KEYS.indexOf(exploit.level)) * 3 + (2 - TM.AXIS_KEYS.indexOf(impact.level)),
+      source: 'model'
+    });
   }
 
   function fill(text, el, ctx, extra) {
@@ -1284,8 +1385,18 @@ window.TM = window.TM || {};
     var profile = TM.scoringOf(model);
     var assessments = model.assessments || {};
 
+    var overrides = model.exploitability || {};
+
     function assessmentFor(elementId, ruleId) {
       return assessments[TM.assessmentKey(elementId, ruleId)] || null;
+    }
+    /** Exploitability, impact and the security risk of one finding. */
+    function rate(rule, el, ctx, ruleId, assessment, viaFlow) {
+      /* a flow-derived threat is judged by the element it lands on */
+      var exploit = exploitabilityFor(model, el, viaFlow ? buildContext(model, el) : ctx, viaFlow || null);
+      var impact = impactFor(el, rule.cat, rule);
+      var override = overrides[TM.assessmentKey(el.id, ruleId)] || null;
+      return severityFor(profile, rule, el, ctx, rule.cat, assessment, override, exploit, impact);
     }
 
     var elements = model.nodes.filter(function (n) { return n.type !== 'boundary'; })
@@ -1314,7 +1425,7 @@ window.TM = window.TM || {};
           threat: fill(rule.threat, el, ctx),
           mitigations: rule.mitigations.slice(),
           baseRisk: rule.risk,
-          severity: severityFor(profile, rule, el, ctx, rule.cat, assessment),
+          severity: rate(rule, el, ctx, rule.id, assessment),
           cvss: assessment,
           existingControls: (el.existingControls || '').trim(),
           crossings: ctx.crossingNames.slice()
@@ -1345,7 +1456,7 @@ window.TM = window.TM || {};
             threat: fill(rule.hazard, el, ctx),
             mitigations: rule.mitigations.slice(),
             baseRisk: rule.risk,
-            severity: severityFor(profile, rule, el, ctx, rule.cat, assessment),
+            severity: rate(rule, el, ctx, rule.id, assessment),
             cvss: assessment,
             existingControls: (el.existingControls || '').trim(),
             crossings: ctx.crossingNames.slice(),
@@ -1408,7 +1519,7 @@ window.TM = window.TM || {};
           threat: fill(rule.threat, target, ctx, extra),
           mitigations: rule.mitigations.slice(),
           baseRisk: rule.risk,
-          severity: severityFor(profile, rule, target, ctx, rule.cat, xAssessment),
+          severity: rate(rule, target, ctx, xRuleId, xAssessment, flow),
           cvss: xAssessment,
           existingControls: (target.existingControls || '').trim(),
           via: TM.label(flow),
@@ -1433,7 +1544,15 @@ window.TM = window.TM || {};
     findings.forEach(function (f) {
       var owner = TM.elementById(model, f.elementId);
       f.fda = fdaTags(f.ruleId.split(':')[0], f.category);
-      f.multiPatient = !!owner && is(owner, 'harmScope', TM.SCOPE_MULTI);
+      /* Scale is recorded, not scored: a fleet-wide secret makes one compromise many. */
+      f.multiPatient = !!owner && (is(owner, 'harmScope', TM.SCOPE_MULTI) || is(owner, 'keyManagement', HARDCODED));
+      f.exploitability = f.severity.exploitability;
+      f.impact = f.severity.impact;
+      /* The documented link to ISO 14971: a threat that can reach a safety
+         function is passed to the safety file as a cause of a hazardous
+         situation. Computed from the diagram, so a CVSS score does not change it. */
+      f.safetyHandoff = f.severity.impact === 'H' && f.baseRisk !== 'info';
+      f.handoffFunctions = f.severity.impactInfo.safetyFunctions.slice();
       f.useCases = owner ? TM.useCasesOf(owner) : [];
 
       var t = treatments[TM.assessmentKey(f.elementId, f.ruleId)] || null;
@@ -1536,18 +1655,35 @@ window.TM = window.TM || {};
      * ----------------------------------------------------------------- */
     var hazardSeq = 0;
     var safetyByElement = {};
+    var handoffs = [];
     elements.forEach(function (el) {
-      findings.filter(function (f) { return f.elementId === el.id && f.safety; })
+      findings.filter(function (f) { return f.elementId === el.id && f.safetyHandoff; })
         .forEach(function (f) {
           hazardSeq += 1;
-          f.safety.hazardRef = 'SEC-HAZ-' + pad3(hazardSeq);
+          var ref = 'SEC-HAZ-' + pad3(hazardSeq);
+          var fns = f.handoffFunctions;
+          /* What reaches the safety file: the threat as a cause of a hazardous
+             situation, with the harm and its ISO 14971 severity. No probability:
+             the exploit is assumed to occur (worst case, FDA V.A.2). */
+          f.handoff = {
+            ref: ref,
+            functions: fns,
+            hazardousSituation: (el.props && el.props.safetyNotes) || '',
+            hazard: f.safety ? f.safety.hazard : f.threat,
+            harm: f.safety ? f.safety.harm : fns.map(function (k) { return TM.safetyFunction(k).harm; }).join(' '),
+            severityOfHarm: val(el, 'harmSeverity'),
+            softwareSafetyClass: val(el, 'softwareSafetyClass'),
+            fileRef: (el.props && el.props.safetyFileRef) || ''
+          };
+          if (f.safety) f.safety.hazardRef = ref;
+          handoffs.push(f);
           if (!safetyByElement[el.id]) safetyByElement[el.id] = [];
           safetyByElement[el.id].push(f);
         });
     });
 
     /* Every safety-relevant element appears in the trace, including those
-       where no threat was raised - a clean element still needs a recorded
+       where no threat was handed off - a clean element still needs a recorded
        justification in the safety file. */
     var safetyTrace = elements.filter(function (el) { return TM.hasSafetyRole(el); })
       .map(function (el) {
@@ -1581,7 +1717,7 @@ window.TM = window.TM || {};
       if (TM.isUnset(val(el, 'harmSeverity'))) {
         safetyGaps.push({
           elementId: el.id, label: TM.label(el), type: el.type,
-          issue: 'Has safety-relevant functions but no severity of harm, so its threats cannot be weighted or reconciled with the safety file.'
+          issue: 'Has safety-relevant functions but no severity of harm, so its hand-off to the safety file is incomplete.'
         });
       }
       if (!(el.props && (el.props.safetyFileRef || '').trim())) {
@@ -1600,15 +1736,21 @@ window.TM = window.TM || {};
     });
     var stats = {
       total: findings.length, byCategory: {}, byLevel: {}, scored: 0,
-      safety: 0, bySafetyFunction: {}, safetyElements: safetyTrace.length
+      safety: 0, handoff: handoffs.length, bySafetyFunction: {}, safetyElements: safetyTrace.length,
+      byAxis: {}
     };
+    TM.AXIS_KEYS.forEach(function (e) {
+      stats.byAxis[e] = {};
+      TM.AXIS_KEYS.forEach(function (i) { stats.byAxis[e][i] = 0; });
+    });
     TM.SAFETY_FUNCTIONS.forEach(function (f) { stats.bySafetyFunction[f.key] = 0; });
     TM.STRIDE_ORDER.forEach(function (c) { stats.byCategory[c] = 0; });
     findings.forEach(function (f) {
-      if (f.safety) {
+      if (f.safetyHandoff) {
         stats.safety += 1;
-        stats.bySafetyFunction[f.safety.fn] += 1;
+        f.handoffFunctions.forEach(function (k) { stats.bySafetyFunction[k] += 1; });
       }
+      if (f.severity.source === 'model') stats.byAxis[f.exploitability][f.impact] += 1;
       var label = f.severity.label;
       if (!levelIndex[label]) {
         levelIndex[label] = { label: label, color: f.severity.color, sort: f.severity.sort, count: 0 };
@@ -1637,7 +1779,7 @@ window.TM = window.TM || {};
     return {
       findings: findings, gaps: gaps, notes: notes, coverage: coverage,
       stats: stats, profile: profile,
-      safetyTrace: safetyTrace, safetyGaps: safetyGaps,
+      safetyTrace: safetyTrace, safetyGaps: safetyGaps, handoffs: handoffs,
       attack: attackSummary(model, surface, findings),
       assets: assetSummary(model, elements, surface, findings),
       fda: fdaSummary(model, elements, findings, profile, safetyGaps)
@@ -1740,7 +1882,9 @@ window.TM = window.TM || {};
     function of(el) { return findings.filter(function (f) { return f.elementId === el.id; }); }
 
     /* ---- multi-patient harm view ---- */
-    var multiEls = elements.filter(function (el) { return is(el, 'harmScope', TM.SCOPE_MULTI); });
+    var multiEls = elements.filter(function (el) {
+      return is(el, 'harmScope', TM.SCOPE_MULTI) || is(el, 'keyManagement', HARDCODED);
+    });
     var multiPatient = {
       elements: multiEls.map(function (el) {
         var b = brief(el);
@@ -1748,9 +1892,12 @@ window.TM = window.TM || {};
         b.safety = TM.safetyFunctionsOf(el);
         b.harmSeverity = val(el, 'harmSeverity');
         b.controls = (el.existingControls || '').trim();
+        b.sharedSecret = is(el, 'keyManagement', HARDCODED);
         return b;
       }),
       findings: findings.filter(function (f) { return f.multiPatient; }),
+      /* scale is recorded, not scored: these are listed, not weighted */
+      harm: findings.filter(function (f) { return f.multiPatient && f.impact === 'H'; }),
       unanswered: elements.filter(function (el) { return unset(el, 'harmScope'); }).map(brief)
     };
 

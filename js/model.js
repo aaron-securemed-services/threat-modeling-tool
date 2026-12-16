@@ -162,15 +162,10 @@ window.TM = window.TM || {};
     'Catastrophic — patient death'
   ];
 
-  /** Points a severity of harm contributes when scoring a safety threat. */
-  TM.HARM_SEVERITY_POINTS = {
-    'None (no patient harm credible)': 0,
-    'Negligible — inconvenience or temporary discomfort': 0,
-    'Minor — temporary injury, no professional intervention': 0.5,
-    'Serious — injury needing professional intervention': 1,
-    'Critical — permanent impairment or life-threatening injury': 1.5,
-    'Catastrophic — patient death': 2
-  };
+  /* Severity of harm is carried into the safety hand-off and nowhere else:
+     it never changes a security risk level. How severe a harm is, and whether
+     the resulting safety risk is acceptable, is decided in the ISO 14971 safety
+     risk management file. */
 
   /* ---------------------------------------------------------------------
    * FDA premarket cybersecurity guidance
@@ -309,7 +304,7 @@ window.TM = window.TM || {};
       key: 'harmSeverity',
       label: 'Worst-case severity of harm',
       group: 'Patient safety',
-      help: 'If a compromise here reaches the patient, how bad is the worst credible outcome? Use the same scale as your safety risk management file.',
+      help: 'Used for the safety hand-off, not the security score. If a compromise here reaches the patient, how bad is the worst credible outcome? Use the same scale as your safety risk management file, where the severity is decided.',
       options: [UNSET].concat(TM.HARM_SEVERITY),
       appliesTo: ['entity', 'process', 'datastore', 'flow', 'asset']
     },
@@ -688,7 +683,9 @@ window.TM = window.TM || {};
       /* per-threat CVSS assessments, keyed "<elementId>::<ruleId>" */
       assessments: {},
       /* per-threat risk treatment (control, residual risk, evidence), same keys */
-      treatments: {}
+      treatments: {},
+      /* per-threat exploitability override (level + rationale), same keys */
+      exploitability: {}
     };
   };
 
@@ -905,17 +902,40 @@ window.TM = window.TM || {};
   };
 
   /* ---------------------------------------------------------------------
-   * Severity scoring profiles
+   * Security risk scoring profiles
    *
-   * Every rule carries a base rating; the engine turns that into a number,
-   * adds points for aggravating diagram context, subtracts points for
-   * mitigating context, and maps the result onto a named level. All of those
-   * numbers live in a profile, so an organisation can import its own scale
-   * instead of arguing with the built-in one.
+   * Security risk is rated on two axes, exploitability and security impact,
+   * each High / Medium / Low, and read off a matrix. It is kept apart from the
+   * ISO 14971 safety risk, the way FDA (premarket cybersecurity guidance,
+   * section V.A.2) and AAMI TIR57 / SW96 expect: the severity of harm never
+   * enters the security score. A threat whose impact is High because it can
+   * reach a safety function is handed off to the safety risk management file
+   * instead, where the exploit is assumed to occur and acceptability is
+   * decided. A profile holds the level names and colours, the matrix and the
+   * wording of each axis, so an organisation can bring its own.
    * ------------------------------------------------------------------- */
+  TM.AXIS_KEYS = ['H', 'M', 'L'];
+
+  TM.DEFAULT_EXPLOITABILITY_LEVELS = [
+    { key: 'H', label: 'High', help: 'Reachable by an untrusted actor, a threat actor, the network, radio range or casual physical access, using free tools and public information.' },
+    { key: 'M', label: 'Medium', help: 'Needs a prior step, an authenticated low-privilege account, unsupervised physical access, or common tools plus some knowledge.' },
+    { key: 'L', label: 'Low', help: 'Needs insider access, specialist equipment or a long chain of steps.' }
+  ];
+  TM.DEFAULT_IMPACT_LEVELS = [
+    { key: 'H', label: 'High', help: 'Can affect patient safety: the element has a safety function the STRIDE category reaches. Handed off to the safety risk management file.' },
+    { key: 'M', label: 'Medium', help: 'Exposure or alteration of Restricted or Confidential data or credentials, or loss of a device function with no safety effect.' },
+    { key: 'L', label: 'Low', help: 'No meaningful effect on the patient, the data or the function.' }
+  ];
+  /* rows = exploitability, columns = security impact */
+  TM.DEFAULT_MATRIX = {
+    H: { L: 'Medium', M: 'High', H: 'Critical' },
+    M: { L: 'Low', M: 'Medium', H: 'High' },
+    L: { L: 'Low', M: 'Low', H: 'Medium' }
+  };
+
   TM.DEFAULT_SCORING = {
-    name: 'Built-in qualitative scale',
-    description: 'Rule base rating adjusted by the diagram context.',
+    name: 'Built-in exploitability × impact matrix',
+    description: 'Security risk = exploitability × security impact. Severity of harm is used only for the safety hand-off.',
     levels: [
       { label: 'Info', color: '#7d8ba6', min: 0 },
       { label: 'Low', color: '#3f9c63', min: 2 },
@@ -923,35 +943,40 @@ window.TM = window.TM || {};
       { label: 'High', color: '#e07b1a', min: 4 },
       { label: 'Critical', color: '#c62828', min: 5.5 }
     ],
-    baseScores: { info: 1, low: 2, medium: 3, high: 4, critical: 6 },
-    ruleScores: {},
-    categoryPoints: { S: 0, T: 0, R: 0, I: 0, D: 0, E: 0 },
-    aggravatorPoints: {
-      patientSafety: 0.5,        /* the threat can reach the patient */
-      sensitiveData: 0.5,        /* confidential or regulated data */
-      externalExposure: 0.5,     /* internet / anonymous facing, or an external boundary crossing */
-      markedAsset: 0.5,          /* the element is flagged as an asset */
-      safetyCriticalDoS: 0.5,    /* availability threat against a safety-critical element */
-      multiPatientHarm: 0.5      /* a compromise reaches many devices or patients at once */
-    },
-    mitigatorPoints: {
-      publicData: 0.5,
-      lowAvailabilityNeed: 0.5
-    },
-    /* Extra points for a patient-safety threat, by worst-case severity of harm. */
-    harmSeverityPoints: null,    /* filled from TM.HARM_SEVERITY_POINTS below */
+    exploitabilityLevels: TM.DEFAULT_EXPLOITABILITY_LEVELS,
+    impactLevels: TM.DEFAULT_IMPACT_LEVELS,
+    matrix: TM.DEFAULT_MATRIX,
     cvss: { useWhenPresent: true }
   };
-  TM.DEFAULT_SCORING.harmSeverityPoints = TM.HARM_SEVERITY_POINTS;
 
-  var AGGRAVATORS = ['patientSafety', 'sensitiveData', 'externalExposure', 'markedAsset', 'safetyCriticalDoS', 'multiPatientHarm'];
-  var MITIGATORS = ['publicData', 'lowAvailabilityNeed'];
+  /* Keys of the earlier points-based profile. They are still accepted in a
+     file, so an old profile opens, but they no longer change any rating. */
+  var LEGACY_KEYS = ['baseScores', 'ruleScores', 'categoryPoints', 'aggravatorPoints', 'mitigatorPoints'];
 
   function isNum(v) { return typeof v === 'number' && isFinite(v); }
 
+  function copyAxis(list) {
+    return list.map(function (x) { return { key: x.key, label: x.label, help: x.help }; });
+  }
+
+  /** The built-in matrix, with each level moved to the custom scale by its rank. */
+  function rankMappedMatrix(levels) {
+    var builtIn = TM.DEFAULT_SCORING.levels.map(function (lv) { return lv.label; });
+    var n = levels.length;
+    var out = {};
+    TM.AXIS_KEYS.forEach(function (e) {
+      out[e] = {};
+      TM.AXIS_KEYS.forEach(function (i) {
+        var rank = builtIn.indexOf(TM.DEFAULT_MATRIX[e][i]);
+        out[e][i] = levels[Math.round(rank * (n - 1) / (builtIn.length - 1))].label;
+      });
+    });
+    return out;
+  }
+
   /**
    * Validate and fill in a user-supplied scoring profile.
-   * @returns {{profile: Object|null, errors: string[]}}
+   * @returns {{profile: Object|null, errors: string[], warnings: string[]}}
    */
   TM.validateScoring = function (raw) {
     var errors = [];
@@ -959,16 +984,13 @@ window.TM = window.TM || {};
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       return { profile: null, errors: ['The profile must be a JSON object.'], warnings: warnings };
     }
-    var d = TM.DEFAULT_SCORING;
     var p = {
       name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'Custom scale',
       description: typeof raw.description === 'string' ? raw.description : '',
       levels: [],
-      baseScores: {},
-      ruleScores: {},
-      categoryPoints: {},
-      aggravatorPoints: {},
-      mitigatorPoints: {},
+      exploitabilityLevels: copyAxis(TM.DEFAULT_EXPLOITABILITY_LEVELS),
+      impactLevels: copyAxis(TM.DEFAULT_IMPACT_LEVELS),
+      matrix: null,
       cvss: { useWhenPresent: true }
     };
 
@@ -979,7 +1001,7 @@ window.TM = window.TM || {};
       raw.levels.forEach(function (lv, i) {
         if (!lv || typeof lv !== 'object') { errors.push('Level ' + (i + 1) + ' is not an object.'); return; }
         if (typeof lv.label !== 'string' || !lv.label.trim()) { errors.push('Level ' + (i + 1) + ' needs a "label".'); return; }
-        if (!isNum(lv.min)) { errors.push('Level "' + lv.label + '" needs a numeric "min".'); return; }
+        if (!isNum(lv.min)) { errors.push('Level "' + lv.label + '" needs a numeric "min" (it orders the levels, lowest first).'); return; }
         var color = typeof lv.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(lv.color.trim())
           ? lv.color.trim() : '#7d8ba6';
         if (typeof lv.color === 'string' && color !== lv.color.trim()) {
@@ -994,80 +1016,73 @@ window.TM = window.TM || {};
         }
       }
     }
+    var labels = p.levels.map(function (lv) { return lv.label; });
 
-    /* base scores */
-    ['info', 'low', 'medium', 'high', 'critical'].forEach(function (k) {
-      var v = raw.baseScores && raw.baseScores[k];
-      if (v === undefined) { p.baseScores[k] = d.baseScores[k]; return; }
-      if (!isNum(v)) { errors.push('baseScores.' + k + ' must be a number.'); p.baseScores[k] = d.baseScores[k]; return; }
-      p.baseScores[k] = v;
+    /* the wording of each axis: keys are fixed at H / M / L, the label and
+       explanation are the organisation's own */
+    [['exploitabilityLevels', 'exploitability'], ['impactLevels', 'impact']].forEach(function (pair) {
+      var key = pair[0], v = raw[key];
+      if (v === undefined) return;
+      if (!Array.isArray(v)) { errors.push('"' + key + '" must be an array of { key: "H" | "M" | "L", label, help }.'); return; }
+      v.forEach(function (x, idx) {
+        if (!x || typeof x !== 'object' || TM.AXIS_KEYS.indexOf(x.key) === -1) {
+          errors.push(key + '[' + idx + '] needs a "key" of "H", "M" or "L".');
+          return;
+        }
+        var slot = p[key][TM.AXIS_KEYS.indexOf(x.key)];
+        if (typeof x.label === 'string' && x.label.trim()) slot.label = x.label.trim();
+        if (typeof x.help === 'string') slot.help = x.help;
+      });
     });
 
-    /* per-rule overrides */
-    if (raw.ruleScores !== undefined) {
-      if (!raw.ruleScores || typeof raw.ruleScores !== 'object') {
-        errors.push('"ruleScores" must be an object of ruleId -> number.');
+    /* the matrix: exploitability row x impact column -> level label */
+    if (raw.matrix !== undefined) {
+      if (!raw.matrix || typeof raw.matrix !== 'object' || Array.isArray(raw.matrix)) {
+        errors.push('"matrix" must be an object: { "H": { "L": level, "M": level, "H": level }, "M": {...}, "L": {...} }, rows = exploitability, columns = impact.');
       } else {
-        Object.keys(raw.ruleScores).forEach(function (k) {
-          if (!isNum(raw.ruleScores[k])) { errors.push('ruleScores.' + k + ' must be a number.'); return; }
-          p.ruleScores[k] = raw.ruleScores[k];
+        p.matrix = {};
+        TM.AXIS_KEYS.forEach(function (e) {
+          p.matrix[e] = {};
+          var row = raw.matrix[e];
+          if (!row || typeof row !== 'object') { errors.push('matrix.' + e + ' (exploitability ' + e + ') is missing.'); return; }
+          TM.AXIS_KEYS.forEach(function (im) {
+            var cell = row[im];
+            if (typeof cell !== 'string' || !cell.trim()) {
+              errors.push('matrix.' + e + '.' + im + ' needs a level label.');
+            } else if (labels.length && labels.indexOf(cell.trim()) === -1) {
+              errors.push('matrix.' + e + '.' + im + ' is "' + cell + '", which is not one of the levels.');
+            } else {
+              p.matrix[e][im] = cell.trim();
+            }
+          });
         });
+      }
+    } else if (labels.length >= 2) {
+      var builtInFits = TM.AXIS_KEYS.every(function (e) {
+        return TM.AXIS_KEYS.every(function (im) { return labels.indexOf(TM.DEFAULT_MATRIX[e][im]) !== -1; });
+      });
+      p.matrix = builtInFits ? JSON.parse(JSON.stringify(TM.DEFAULT_MATRIX)) : rankMappedMatrix(p.levels);
+      if (!builtInFits) {
+        warnings.push('The profile has no "matrix" and its levels are not Low / Medium / High / Critical, so the ' +
+          'built-in exploitability × impact matrix was mapped onto its levels by rank. Add a "matrix" to set it yourself.');
       }
     }
 
-    /* per-category points */
-    TM.STRIDE_ORDER.forEach(function (c) {
-      var v = raw.categoryPoints && raw.categoryPoints[c];
-      if (v === undefined) { p.categoryPoints[c] = 0; return; }
-      if (!isNum(v)) { errors.push('categoryPoints.' + c + ' must be a number.'); p.categoryPoints[c] = 0; return; }
-      p.categoryPoints[c] = v;
-    });
-
-    /* context points */
-    AGGRAVATORS.forEach(function (k) {
-      var v = raw.aggravatorPoints && raw.aggravatorPoints[k];
-      if (v === undefined) { p.aggravatorPoints[k] = d.aggravatorPoints[k]; return; }
-      if (!isNum(v)) { errors.push('aggravatorPoints.' + k + ' must be a number.'); p.aggravatorPoints[k] = d.aggravatorPoints[k]; return; }
-      p.aggravatorPoints[k] = v;
-    });
-    MITIGATORS.forEach(function (k) {
-      var v = raw.mitigatorPoints && raw.mitigatorPoints[k];
-      if (v === undefined) { p.mitigatorPoints[k] = d.mitigatorPoints[k]; return; }
-      if (!isNum(v)) { errors.push('mitigatorPoints.' + k + ' must be a number.'); p.mitigatorPoints[k] = d.mitigatorPoints[k]; return; }
-      p.mitigatorPoints[k] = v;
-    });
-
-    /* severity-of-harm weighting */
-    p.harmSeverityPoints = {};
-    TM.HARM_SEVERITY.forEach(function (level) {
-      var v = raw.harmSeverityPoints && raw.harmSeverityPoints[level];
-      if (v === undefined) { p.harmSeverityPoints[level] = TM.HARM_SEVERITY_POINTS[level]; return; }
-      if (!isNum(v)) {
-        errors.push('harmSeverityPoints["' + level + '"] must be a number.');
-        p.harmSeverityPoints[level] = TM.HARM_SEVERITY_POINTS[level];
-        return;
-      }
-      p.harmSeverityPoints[level] = v;
-    });
-    if (raw.harmSeverityPoints && typeof raw.harmSeverityPoints === 'object') {
-      Object.keys(raw.harmSeverityPoints).forEach(function (k) {
-        if (TM.HARM_SEVERITY.indexOf(k) === -1) {
-          warnings.push('harmSeverityPoints["' + k + '"] is not one of the severity-of-harm levels, so it will be ignored.');
-        }
-      });
+    /* severity of harm belongs to the safety process, not the security score */
+    if (raw.harmSeverityPoints !== undefined) {
+      warnings.push('"harmSeverityPoints" is ignored. Severity of harm is used for the safety hand-off, not the ' +
+        'security score (FDA V.A.2, AAMI TIR57 / SW96): it is assessed in the safety risk management file.');
+    }
+    var legacy = LEGACY_KEYS.filter(function (k) { return raw[k] !== undefined; });
+    if (legacy.length) {
+      warnings.push(legacy.map(function (k) { return '"' + k + '"'; }).join(', ') + (legacy.length === 1 ? ' is' : ' are') +
+        ' from the earlier points-based scale and no longer change a rating: security risk is now read from the ' +
+        'exploitability × impact matrix. Use a per-threat exploitability override for a justified exception.');
     }
 
     if (raw.cvss && typeof raw.cvss === 'object' && raw.cvss.useWhenPresent !== undefined) {
       p.cvss.useWhenPresent = !!raw.cvss.useWhenPresent;
     }
-
-    /* An unknown rule id is a typo worth surfacing, but not a reason to
-       reject an otherwise valid profile. */
-    Object.keys(p.ruleScores).forEach(function (id) {
-      if (TM.RULE_IDS && TM.RULE_IDS.indexOf(id) === -1) {
-        warnings.push('ruleScores."' + id + '" does not match any rule id, so it will have no effect.');
-      }
-    });
 
     return { profile: errors.length ? null : p, errors: errors, warnings: warnings };
   };
@@ -1075,6 +1090,29 @@ window.TM = window.TM || {};
   /** The profile in force for a model. */
   TM.scoringOf = function (model) {
     return (model && model.scoring) || TM.DEFAULT_SCORING;
+  };
+
+  /** The level definition for a label, or null. */
+  TM.levelByLabel = function (profile, label) {
+    for (var i = 0; i < profile.levels.length; i++) {
+      if (profile.levels[i].label === label) return profile.levels[i];
+    }
+    return null;
+  };
+
+  /** Security risk level for an exploitability and an impact, each 'H' | 'M' | 'L'. */
+  TM.riskFromMatrix = function (profile, exploitability, impact) {
+    var matrix = profile.matrix || TM.DEFAULT_MATRIX;
+    var label = matrix[exploitability] && matrix[exploitability][impact];
+    return TM.levelByLabel(profile, label) || profile.levels[profile.levels.length - 1];
+  };
+
+  /** The label an axis level carries in this profile ("High", "Medium"...). */
+  TM.axisLabel = function (profile, axis, key) {
+    var list = (axis === 'impact' ? profile.impactLevels : profile.exploitabilityLevels) ||
+      (axis === 'impact' ? TM.DEFAULT_IMPACT_LEVELS : TM.DEFAULT_EXPLOITABILITY_LEVELS);
+    for (var i = 0; i < list.length; i++) if (list[i].key === key) return list[i].label;
+    return key;
   };
 
   /** Map a numeric score onto the highest level whose threshold it reaches. */
@@ -1086,9 +1124,6 @@ window.TM = window.TM || {};
     }
     return chosen;
   };
-
-  TM.SCORING_AGGRAVATORS = AGGRAVATORS;
-  TM.SCORING_MITIGATORS = MITIGATORS;
 
   /* ---------------------------------------------------------------------
    * CVSS v4.0
@@ -1263,6 +1298,7 @@ window.TM = window.TM || {};
     var rationale = String(raw.rationale || '').trim();
     var evidence = String(raw.evidence || '').trim();
     var residual = String(raw.residual || '').trim();
+    var safetyDisposition = String(raw.safetyDisposition || '').trim();
 
     if (!status) {
       errors.push('Choose what was decided about this threat.');
@@ -1290,8 +1326,33 @@ window.TM = window.TM || {};
         residual: status.label === 'Not applicable' ? '' : residual,
         rationale: rationale,
         evidence: evidence,
+        /* What the safety risk management file did with a handed-off threat,
+           e.g. "RC-012 added, residual safety risk acceptable per RMF rev B".
+           Optional: the safety acceptability decision is made there. */
+        safetyDisposition: safetyDisposition,
         updated: new Date().toISOString().slice(0, 10)
       }
+    };
+  };
+
+  /* ---------------------------------------------------------------------
+   * Exploitability override
+   *
+   * The engine derives exploitability from the access the diagram implies.
+   * An assessor who knows better (a pen test result, a physical control the
+   * diagram cannot show) can set it per threat, with the reason.
+   * ------------------------------------------------------------------- */
+  TM.makeExploitOverride = function (raw) {
+    raw = raw || {};
+    var level = String(raw.level || '').trim().toUpperCase();
+    var rationale = String(raw.rationale || '').trim();
+    var errors = [];
+    if (TM.AXIS_KEYS.indexOf(level) === -1) errors.push('Choose High, Medium or Low exploitability.');
+    if (!rationale) errors.push('Give the rationale for overriding the exploitability the diagram implies.');
+    if (errors.length) return { ok: false, override: null, errors: errors };
+    return {
+      ok: true, errors: [],
+      override: { level: level, rationale: rationale, updated: str(raw.updated) || new Date().toISOString().slice(0, 10) }
     };
   };
 
@@ -1304,7 +1365,10 @@ window.TM = window.TM || {};
    * Serialisation
    * ------------------------------------------------------------------- */
   TM.serialize = function (model) {
-    return JSON.stringify(model, null, 2);
+    return JSON.stringify(model, function (k, v) {
+      /* load-time messages, not part of the model */
+      return k === 'scoringErrors' || k === 'scoringWarnings' ? undefined : v;
+    }, 2);
   };
 
   /** Parse + repair a saved model. Throws on structurally invalid input. */
@@ -1326,6 +1390,7 @@ window.TM = window.TM || {};
       /* A broken profile in a file must not stop the model from opening. */
       model.scoring = checked.profile;
       model.scoringErrors = checked.errors;
+      model.scoringWarnings = checked.warnings;
     }
     if (raw.assessments && typeof raw.assessments === 'object') {
       Object.keys(raw.assessments).forEach(function (key) {
@@ -1348,8 +1413,15 @@ window.TM = window.TM || {};
           status: t.status,
           control: str(t.control), residual: str(t.residual),
           rationale: str(t.rationale), evidence: str(t.evidence),
+          safetyDisposition: str(t.safetyDisposition),
           updated: str(t.updated)
         };
+      });
+    }
+    if (raw.exploitability && typeof raw.exploitability === 'object') {
+      Object.keys(raw.exploitability).forEach(function (key) {
+        var made = TM.makeExploitOverride(raw.exploitability[key]);
+        if (made.ok) model.exploitability[key] = made.override;
       });
     }
     model.nodes = raw.nodes.filter(function (n) {

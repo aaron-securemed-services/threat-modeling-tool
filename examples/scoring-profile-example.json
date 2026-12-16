@@ -1,34 +1,37 @@
 {
   "_readme": [
-    "Example severity scoring profile for the STRIDE threat modeling tool.",
+    "Example security risk scoring profile for the STRIDE threat modeling tool.",
     "Load it with Scoring... > Import .json, or paste it into the profile editor.",
-    "Score = baseScores[rule base rating] + categoryPoints[STRIDE letter]",
-    "        + aggravatorPoints that apply - mitigatorPoints that apply.",
-    "The score is then mapped onto the highest level whose 'min' it reaches.",
+    "Security risk = matrix[exploitability][impact], each axis H / M / L.",
+    "Rows are exploitability, columns are security impact. Every cell must name one of the levels.",
+    "Levels are ordered by 'min', lowest first; the lowest is used for teaching prompts.",
+    "Severity of harm is not part of the security score: it is used for the safety hand-off,",
+    "and the safety risk is decided in the ISO 14971 safety risk management file.",
     "Keys beginning with _ are ignored."
   ],
   "name": "Example: healthcare four-tier scale",
-  "description": "Weights confidentiality and privilege escalation more heavily, on the basis that regulated patient data is the dominant risk.",
+  "description": "A five-level scale that treats anything reachable from the network with a High impact as Severe.",
   "levels": [
     { "label": "Observation", "color": "#7d8ba6", "min": 0 },
-    { "label": "Minor", "color": "#3f9c63", "min": 2 },
-    { "label": "Moderate", "color": "#cbb01f", "min": 3 },
-    { "label": "Major", "color": "#e07b1a", "min": 4 },
-    { "label": "Severe", "color": "#c62828", "min": 5.5 }
+    { "label": "Minor", "color": "#3f9c63", "min": 1 },
+    { "label": "Moderate", "color": "#cbb01f", "min": 2 },
+    { "label": "Major", "color": "#e07b1a", "min": 3 },
+    { "label": "Severe", "color": "#c62828", "min": 4 }
   ],
-  "baseScores": { "info": 1, "low": 2, "medium": 3, "high": 4, "critical": 6 },
-  "categoryPoints": { "S": 0, "T": 0, "R": 0.5, "I": 0.5, "D": 0, "E": 0.5 },
-  "aggravatorPoints": {
-    "sensitiveData": 1,
-    "externalExposure": 0.5,
-    "markedAsset": 0.5,
-    "safetyCriticalDoS": 0.5
-  },
-  "mitigatorPoints": { "publicData": 0.5, "lowAvailabilityNeed": 0.5 },
-  "ruleScores": {
-    "ds-i-rest": 6,
-    "ds-r-regulated": 6,
-    "proc-e-chain": 6
+  "exploitabilityLevels": [
+    { "key": "H", "label": "Easy", "help": "Reachable by an untrusted actor, the network, radio range or casual physical access, with free tools and public information." },
+    { "key": "M", "label": "Moderate", "help": "Needs a prior step, a low-privilege account, unsupervised physical access, or some knowledge." },
+    { "key": "L", "label": "Hard", "help": "Needs insider access, specialist equipment or a long chain of steps." }
+  ],
+  "impactLevels": [
+    { "key": "H", "label": "Patient safety", "help": "Reaches a safety function: handed off to the safety risk management file." },
+    { "key": "M", "label": "Data or function", "help": "Restricted or Confidential data, credentials, or a device function with no safety effect." },
+    { "key": "L", "label": "Negligible", "help": "No meaningful effect on the patient, the data or the function." }
+  ],
+  "matrix": {
+    "H": { "L": "Moderate", "M": "Major", "H": "Severe" },
+    "M": { "L": "Minor", "M": "Moderate", "H": "Major" },
+    "L": { "L": "Minor", "M": "Minor", "H": "Moderate" }
   },
   "cvss": { "useWhenPresent": true }
 }

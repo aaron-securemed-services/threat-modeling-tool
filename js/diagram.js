@@ -1164,7 +1164,9 @@ window.TM = window.TM || {};
         var sub = el('g');
         safetyBadge(sub, x + 2, y - 8, ['control']);
         return sub;
-      }, 'C control · A alarm · S stop · D data · T care']);
+      }, 'C control · A alarm · S stop · D data · T care',
+        'Safety functions decide the safety hand-off: a threat that reaches one is High security impact and goes to ' +
+        'the safety file. Severity of harm is used for the safety hand-off, not the security score.']);
     }
     var H = 26 + items.length * rowH + 4;
     g.setAttribute('data-w', W);
@@ -1173,13 +1175,21 @@ window.TM = window.TM || {};
     g.appendChild(text('Diagram legend (DFD3)', { x: 10, y: 18, 'font-family': FONT, 'font-size': 12, 'font-weight': 700, fill: INK }));
     items.forEach(function (item, i) {
       var y = 26 + rowH * i + rowH / 2;
-      g.appendChild(item[1](12, y));
-      g.appendChild(text(item[0], {
+      var row = el('g');
+      row.appendChild(item[1](12, y));
+      row.appendChild(text(item[0], {
         x: 68, y: y + (item[2] ? -1 : 4), 'font-family': FONT, 'font-size': 11.5, fill: INK
       }));
       if (item[2]) {
-        g.appendChild(text(item[2], { x: 68, y: y + 10, 'font-family': FONT, 'font-size': 9, fill: MUTED }));
+        row.appendChild(text(item[2], { x: 68, y: y + 10, 'font-family': FONT, 'font-size': 9, fill: MUTED }));
       }
+      /* hover text: a tooltip in the app, kept in the exported SVG */
+      if (item[3]) {
+        var tip = el('title');
+        tip.textContent = item[3];
+        row.appendChild(tip);
+      }
+      g.appendChild(row);
     });
     return g;
   };

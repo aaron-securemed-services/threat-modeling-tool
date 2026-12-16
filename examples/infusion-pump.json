@@ -12,8 +12,8 @@
     "environment": "Acute-care wards and intensive care. The pump joins the hospital's clinical Wi-Fi alongside other vendors' devices and general IT. The hospital runs that network, not the manufacturer, and segmentation cannot be relied on. Pumps move between wards and are within reach of patients and visitors.",
     "assumptions": "The hospital network is hostile. Clinical staff follow the programming workflow but cannot detect a value altered in transit. The EHR and the nurse call system belong to other manufacturers and are treated as untrusted peers. A visitor can reach the pump's ports unobserved for minutes at a time.",
     "networkAssumption": "Hostile — an adversary can alter, drop and replay traffic",
-    "methodologyRationale": "STRIDE per element on a data flow diagram. The pump's cybersecurity risks arise at its interfaces, and a per-element sweep gives a coverage argument a reviewer can follow and repeat. Each safety-relevant function is also analysed for the hazard a compromise creates, so the result feeds the ISO 14971 file. STRIDE does not rank attacker effort, so exploitability is added per threat with CVSS v4.0.",
-    "acceptanceCriteria": "Scored before mitigation by the model, and after mitigation by the security and safety leads together. Residual Medium or below is acceptable. High needs sign-off against clinical benefit. Critical is not acceptable. Every threat with a path to patient harm is carried into RMF-IP-2200 by its SEC-HAZ reference.",
+    "methodologyRationale": "STRIDE per element on a data flow diagram. The pump's cybersecurity risks arise at its interfaces, and a per-element sweep gives a coverage argument a reviewer can follow and repeat. Each safety-relevant function is also analysed for the hazard a compromise creates, so the result feeds the ISO 14971 file. Security risk is rated per threat on exploitability × security impact, kept apart from the safety risk in that file, with CVSS v4.0 where a vector has been worked out.",
+    "acceptanceCriteria": "Security risk is scored before mitigation by the model and after mitigation by the security lead. Residual Medium or below is acceptable. High needs sign-off. Critical is not acceptable. Every threat handed off to the safety file is carried into RMF-IP-2200 by its SEC-HAZ reference, where the safety lead decides safety acceptability with the exploit assumed to occur.",
     "acceptableResidual": "Medium",
     "lifecycle": {
       "supplyChain": "Pump firmware builds on a commercial RTOS and an open-source TLS library. The hospital gateway ships on a commercial OS image. One SBOM per release (SBOM-IP-2200).",
@@ -1078,24 +1078,27 @@
       "status": "Mitigated by design",
       "control": "SR-021 therapy commands signed by the gateway and verified at the pump; SR-022 confirmation at the pump for any rate increase",
       "residual": "Medium",
-      "rationale": "A spoofed command is rejected at the pump. What remains is a compromised gateway signing key.",
+      "rationale": "A spoofed command is rejected at the pump, so exploitability falls from H to L; impact stays H because the pump still acts on gateway commands. What remains is a compromised gateway signing key.",
       "evidence": "TC-SEC-041; PT-2026-02 §5.1",
+      "safetyDisposition": "RC-021 added for HAZ-002; residual safety risk acceptable per RMF-IP-2200 rev C",
       "updated": "2026-08-11"
     },
     "process-msox8623-5::safe-stop-t": {
       "status": "Mitigated by design",
       "control": "SR-030 absolute hard limit in firmware that no drug library entry can widen",
       "residual": "High",
-      "rationale": "Library tampering is bounded by the firmware limit, but soft limits can still be widened until the signed drug library ships in release 2.1.",
+      "rationale": "Library tampering is bounded by the firmware limit, so exploitability falls from H to M, but soft limits can still be widened until the signed drug library ships in release 2.1.",
       "evidence": "",
+      "safetyDisposition": "Open in RMF-IP-2200: HAZ-009 awaiting the signed drug library (release 2.1)",
       "updated": "2026-08-11"
     },
     "process-msox8623-6::safe-alarm-d": {
       "status": "Mitigated by compensating control",
       "control": "Audible and visual annunciation at the pump does not depend on the network path",
       "residual": "Medium",
-      "rationale": "Remote escalation can still be blocked; the bedside alarm cannot.",
+      "rationale": "Remote escalation can still be blocked; the bedside alarm cannot. Exploitability of a missed alarm falls to L.",
       "evidence": "TC-ALM-112",
+      "safetyDisposition": "RC-014 (local annunciation) verified; residual safety risk acceptable per RMF-IP-2200 rev C",
       "updated": "2026-08-11"
     },
     "process-msox8623-a::proc-e-unsupported": {
@@ -1114,5 +1117,6 @@
       "evidence": "",
       "updated": "2026-08-11"
     }
-  }
+  },
+  "exploitability": {}
 }
