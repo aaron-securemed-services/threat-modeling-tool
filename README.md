@@ -45,7 +45,7 @@ and compare your own work against. There are two:
 
 | Example | What it is |
 | --- | --- |
-| **Connected infusion pump** | A large-volume infusion pump with hospital connectivity and a vendor cloud. Deliberately imperfect, so its report has something to say in every STRIDE category and in all three patient-safety classes: device control, alarms and a dose-limit safety stop. Loaded when the tool first opens. |
+| **Connected infusion pump** | A large-volume infusion pump with hospital connectivity and a vendor cloud, built the way a current pump typically is: mutual TLS, signed firmware, secure boot and per-device keys. It keeps the gaps such products still commonly ship with (an unsigned drug library, unsigned auto-programming orders, a legacy HTTP nurse call link and a gateway OS past end of support), so its report has something to say in every STRIDE category and in all three patient-safety classes: device control, alarms and a dose-limit safety stop. Loaded when the tool first opens. |
 | **CGM lab — GlucoSense CGM-3000** | The deliberately vulnerable [CGM-LAB-INT](https://github.com/aaron-securemed-services/CGM-LAB-INT) target, threat modelled the way students are asked to model it: BLE sensor, MQTT telemetry, HL7 interface, web and bedside-kiosk console, the host privilege model, and the Raspberry Pi's own USB ports, Bluetooth radio and touchscreen. |
 
 Loading an example replaces what is on the canvas, so save first if you want to keep it.
